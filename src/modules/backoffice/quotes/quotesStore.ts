@@ -34,81 +34,6 @@ export interface OpsQuote {
   createdAt: string;
 }
 
-const INITIAL_SAMPLE_QUOTES: OpsQuote[] = [
-  {
-    id: 'quote-seed-1',
-    quoteCode: 'COT-2026-0001',
-    customerName: 'Lic. Roberto Cáceres',
-    customerPhone: '9750-3300',
-    companyName: 'Grupo Industrial Comayagua',
-    eventType: 'corporate',
-    eventTitle: 'Cena Ejecutiva de Fin de Año (30 Invitados)',
-    eventDate: '2026-12-20',
-    eventTime: '19:00',
-    guestCount: 30,
-    hasCateringMobilization: true,
-    locationNotes: 'Salón Corporativo Zona Industrial — protocolo cero impacto',
-    applyIsv: true,
-    isvRate: 0.15,
-    pdfThemeDefault: 'light',
-    status: 'sent',
-    validUntil: '2026-12-15',
-    termsNotes:
-      'Para reservar formalmente la fecha en nuestro calendario de operaciones y garantizar materia prima premium se requiere anticipo al confirmar el servicio. Incluye montaje en vajilla de loza blanca.',
-    isTestQuote: true,
-    createdAt: '2026-12-08T16:00:00Z',
-    items: [
-      {
-        id: 'qi-1',
-        sectionGroup: 'I. Menú Principal (Plato Fuerte)',
-        customName: 'Medallones de Cerdo con Glaseado de Durazno y Romero',
-        description: 'Incluye Puré de Papa Sedoso + Ensalada Waldorf Ejecutiva y montaje en vajilla de loza blanca.',
-        pricingUnit: 'persona',
-        quantity: 30,
-        catalogUnitPrice: 280,
-        unitPriceOverride: 270, // Precio especial negociado por volumen
-        isCustomItem: false,
-      },
-      {
-        id: 'qi-2',
-        sectionGroup: 'II. Complementos Opcionales',
-        customName: 'Shots de Cheesecake de Maracuyá',
-        description: 'Postre sedoso con coulis vibrante servido en vaso cristalino.',
-        pricingUnit: 'persona',
-        quantity: 30,
-        catalogUnitPrice: 90,
-        unitPriceOverride: 90,
-        isCustomItem: false,
-      },
-      {
-        id: 'qi-3',
-        sectionGroup: 'III. Logística, Alquileres y Servicio',
-        customName: 'Atención de Sala (Mesero Ejecutivo)',
-        description: 'Montaje previo, servicio sincronizado y desmontaje total bajo protocolo cero impacto.',
-        pricingUnit: 'evento',
-        quantity: 1,
-        catalogUnitPrice: 1000,
-        unitPriceOverride: 1000,
-        isCustomItem: false,
-      },
-      {
-        id: 'qi-4',
-        sectionGroup: 'III. Logística, Alquileres y Servicio',
-        customName: 'Alquiler de Cristalería, Copas y Transporte',
-        description: '30 copas de cristal, hieleras, refrescos naturales y movilización ida y vuelta.',
-        pricingUnit: 'evento',
-        quantity: 1,
-        catalogUnitPrice: null,
-        unitPriceOverride: 1800,
-        isCustomItem: true,
-      },
-    ],
-    subtotal: 13600,
-    isvAmount: 2040,
-    totalAmount: 15640,
-  },
-];
-
 interface QuotesStoreState {
   quotes: OpsQuote[];
   saveQuote: (draft: Omit<OpsQuote, 'id' | 'quoteCode' | 'subtotal' | 'isvAmount' | 'totalAmount' | 'createdAt'> & { id?: string; quoteCode?: string }) => OpsQuote;
@@ -120,7 +45,7 @@ interface QuotesStoreState {
 export const useQuotesStore = create<QuotesStoreState>()(
   persist(
     (set, get) => ({
-      quotes: INITIAL_SAMPLE_QUOTES,
+      quotes: [],
 
       saveQuote: (draft) => {
         const totals = calculateQuoteTotals(draft.items, draft.applyIsv, draft.isvRate);
@@ -182,6 +107,6 @@ export const useQuotesStore = create<QuotesStoreState>()(
       deleteQuote: (quoteId) =>
         set((s) => ({ quotes: s.quotes.filter((q) => q.id !== quoteId) })),
     }),
-    { name: 'lasopota_quotes_v1' },
+    { name: 'lasopota_quotes_v2' },
   ),
 );

@@ -59,9 +59,9 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   otro: 'Otro',
 };
 
-const STORAGE_ORDERS_KEY = 'lasopota_preview_orders_v1';
-const STORAGE_PAYMENTS_KEY = 'lasopota_preview_payments_v1';
-const STORAGE_KDS_KEY = 'lasopota_preview_kds_v1';
+const STORAGE_ORDERS_KEY = 'lasopota_orders_v2';
+const STORAGE_PAYMENTS_KEY = 'lasopota_payments_v2';
+const STORAGE_KDS_KEY = 'lasopota_kds_v2';
 
 function buildKdsUnitsForOrder(order: OpsOrder): KdsProductionUnit[] {
   const units: KdsProductionUnit[] = [];
@@ -150,251 +150,6 @@ function buildKdsUnitsForOrder(order: OpsOrder): KdsProductionUnit[] {
   return units;
 }
 
-function createInitialSandboxSeed(): {
-  orders: OpsOrder[];
-  payments: OpsPayment[];
-  kdsUnits: KdsProductionUnit[];
-} {
-  const sampleOrders: OpsOrder[] = [
-    {
-      id: 'seed-ord-1',
-      orderCode: 'LSP-2026-0001',
-      customerName: 'María Fernanda López',
-      customerPhone: '9942-8120',
-      eventType: 'seasonal',
-      eventDate: '2026-12-24',
-      eventTime: '14:00',
-      hasCateringMobilization: false,
-      status: 'confirmed',
-      isShortNotice: false,
-      totalAmount: 3380,
-      paidAmount: 1500,
-      balanceDue: 1880,
-      paymentStatus: 'partial',
-      kitchenStatus: 'in_progress',
-      notes: 'Favor empacar gravy aparte.',
-      isTestOrder: true,
-      createdAt: '2026-12-10T15:20:00Z',
-      items: [
-        {
-          id: 'si-1',
-          sku: 'NAV-CMB5-TRADICION',
-          menuSlug: 'navidad-2026',
-          eventType: 'seasonal',
-          categoryKind: 'christmas_combo',
-          name: 'Tradición Hondureña (Cerdo)',
-          subtitle: 'Combo 5 personas',
-          details: ['Arroz navideño (+L. 50 Premium)', 'Ensalada Waldorf (+L. 50 Premium)', 'Puré de papas cremoso'],
-          quantity: 2,
-          unitPrice: 1590,
-          surchargePerUnit: 100,
-          servingsPax: 5,
-          lineTotal: 3380,
-          meta: {
-            selectedSides: [
-              { optionKey: 'arroz_navideno', name: 'Arroz navideño', kitchenCategory: 'arroz' },
-              { optionKey: 'ensalada_waldorf', name: 'Ensalada Waldorf', kitchenCategory: 'ensalada' },
-              { optionKey: 'pure_papas_cremoso', name: 'Puré de papas cremoso', kitchenCategory: 'papa_vegetal' },
-            ],
-          },
-        },
-      ],
-    },
-    {
-      id: 'seed-ord-2',
-      orderCode: 'LSP-2026-0002',
-      customerName: 'Carlos Eduardo Ramos',
-      customerPhone: '9812-4410',
-      eventType: 'seasonal',
-      eventDate: '2026-12-24',
-      eventTime: '16:30',
-      hasCateringMobilization: false,
-      status: 'confirmed',
-      isShortNotice: false,
-      totalAmount: 5100,
-      paidAmount: 5100,
-      balanceDue: 0,
-      paymentStatus: 'paid',
-      kitchenStatus: 'pending',
-      notes: 'Combo grande mezclado 1 Pierna + 1 Costilla.',
-      isTestOrder: true,
-      createdAt: '2026-12-11T10:15:00Z',
-      items: [
-        {
-          id: 'si-2',
-          sku: 'NAV-CMB20-FINANIO',
-          menuSlug: 'navidad-2026',
-          eventType: 'seasonal',
-          categoryKind: 'christmas_combo',
-          name: 'Fiesta de Fin de Año (20 personas - Mixto)',
-          subtitle: 'Combo 20 personas',
-          details: [
-            '1x Pierna horneada (5 libras)',
-            '1x Costilla tradicional (5 libras)',
-            'Arroz navideño (+L. 200 Premium)',
-            'Ensalada de lechuga tradicional',
-            'Papas gratinadas 3 quesos (+L. 200 Premium)',
-          ],
-          quantity: 1,
-          unitPrice: 4700,
-          surchargePerUnit: 400,
-          servingsPax: 20,
-          lineTotal: 5100,
-          meta: {
-            selectedProteins: [
-              { key: 'pierna_horneada', name: 'Pierna horneada', count: 1 },
-              { key: 'costilla_tradicional', name: 'Costilla tradicional', count: 1 },
-            ],
-            selectedSides: [
-              { optionKey: 'arroz_navideno', name: 'Arroz navideño', kitchenCategory: 'arroz' },
-              { optionKey: 'ensalada_lechuga', name: 'Ensalada de lechuga tradicional', kitchenCategory: 'ensalada' },
-              { optionKey: 'papas_gratinadas', name: 'Papas gratinadas (3 quesos)', kitchenCategory: 'papa_vegetal' },
-            ],
-          },
-        },
-      ],
-    },
-    {
-      id: 'seed-ord-3',
-      orderCode: 'LSP-2026-0003',
-      customerName: 'Grupo Industrial Comayagua',
-      customerPhone: '9750-3300',
-      eventType: 'corporate',
-      eventDate: '2026-12-20',
-      eventTime: '19:00',
-      guestCount: 30,
-      hasCateringMobilization: true,
-      locationNotes: 'Salón Corporativo Zona Industrial — requiere montaje en loza blanca',
-      status: 'pending_review',
-      isShortNotice: true,
-      totalAmount: 11200,
-      paidAmount: 0,
-      balanceDue: 11200,
-      paymentStatus: 'unpaid',
-      kitchenStatus: 'pending',
-      notes: 'Confirmar cotización formal con alquiler de cristalería e ISV 15%.',
-      isTestOrder: true,
-      createdAt: '2026-12-18T14:00:00Z',
-      items: [
-        {
-          id: 'si-3',
-          sku: 'CORP-EVENTO-30PAX',
-          menuSlug: 'corporativos',
-          eventType: 'corporate',
-          categoryKind: 'corporate_package',
-          name: 'Evento Corporativo — Medallones de Cerdo (30 invitados)',
-          subtitle: 'L. 340 / invitado',
-          details: [
-            '30 invitados · Vajilla de loza blanca',
-            'Guarniciones: Puré de Papa Sedoso + Ensalada Waldorf Ejecutiva',
-            'Complemento: Torreja Tradicional Ejecutiva (+L. 60/p.p.)',
-            'Atención de Sala (Mesero Ejecutivo) L. 1,000',
-          ],
-          quantity: 1,
-          unitPrice: 11200,
-          servingsPax: 30,
-          lineTotal: 11200,
-        },
-      ],
-    },
-    {
-      id: 'seed-ord-4',
-      orderCode: 'LSP-2026-0004',
-      customerName: 'Familia Hernández',
-      customerPhone: '9621-1900',
-      eventType: 'casual',
-      eventDate: '2026-12-24',
-      eventTime: '18:30',
-      hasCateringMobilization: true,
-      locationNotes: 'Residencial Los Pinos — preparación en el lugar (30 platos)',
-      status: 'confirmed',
-      isShortNotice: false,
-      totalAmount: 4200,
-      paidAmount: 2000,
-      balanceDue: 2200,
-      paymentStatus: 'partial',
-      kitchenStatus: 'pending',
-      notes: 'Taqueada de Nochebuena (30 platos Plato #2).',
-      isTestOrder: true,
-      createdAt: '2026-12-12T09:00:00Z',
-      items: [
-        {
-          id: 'si-4',
-          sku: 'CAS-PLATO-2',
-          menuSlug: 'eventos-casuales',
-          eventType: 'casual',
-          categoryKind: 'casual_plate',
-          name: 'Plato #2 — 2 Tacos y 1 Gringa',
-          subtitle: 'Taqueadas',
-          details: ['Carnes: Res asado, Al pastor (cerdo)'],
-          quantity: 30,
-          unitPrice: 140,
-          servingsPax: 1,
-          lineTotal: 4200,
-        },
-      ],
-    },
-  ];
-
-  const samplePayments: OpsPayment[] = [
-    {
-      id: 'pay-seed-1',
-      orderId: 'seed-ord-1',
-      amount: 500,
-      method: 'transferencia_bac',
-      referenceNumber: 'BAC-884210',
-      paidAt: '2026-12-11T16:10:00Z',
-      recordedByName: 'Administrador La Sopota',
-      isVoided: false,
-      notes: 'Primer abono de reserva',
-    },
-    {
-      id: 'pay-seed-2',
-      orderId: 'seed-ord-1',
-      amount: 1000,
-      method: 'efectivo',
-      paidAt: '2026-12-14T11:30:00Z',
-      recordedByName: 'Administrador La Sopota',
-      isVoided: false,
-      notes: 'Segundo abono en local',
-    },
-    {
-      id: 'pay-seed-3',
-      orderId: 'seed-ord-2',
-      amount: 5100,
-      method: 'transferencia_ficohsa',
-      referenceNumber: 'FIC-902114',
-      paidAt: '2026-12-12T10:00:00Z',
-      recordedByName: 'Administrador La Sopota',
-      isVoided: false,
-      notes: 'Cancelación total anticipada',
-    },
-    {
-      id: 'pay-seed-4',
-      orderId: 'seed-ord-4',
-      amount: 2000,
-      method: 'transferencia_atlantida',
-      referenceNumber: 'ATL-551092',
-      paidAt: '2026-12-13T18:20:00Z',
-      recordedByName: 'Administrador La Sopota',
-      isVoided: false,
-      notes: 'Anticipo reserva taqueada',
-    },
-  ];
-
-  const kdsUnits = sampleOrders
-    .filter((o) => o.status === 'confirmed' || o.status === 'in_preparation')
-    .flatMap((o) => buildKdsUnitsForOrder(o));
-
-  // Marcar 2 unidades como servidas en seed para mostrar avance real
-  if (kdsUnits.length > 2) {
-    kdsUnits[0].isServed = true;
-    kdsUnits[0].servedAt = '2026-12-24T12:15:00Z';
-  }
-
-  return { orders: sampleOrders, payments: samplePayments, kdsUnits };
-}
-
 function hydrateState(): {
   orders: OpsOrder[];
   payments: OpsPayment[];
@@ -406,11 +161,14 @@ function hydrateState(): {
     const rawKds = localStorage.getItem(STORAGE_KDS_KEY);
 
     if (!rawOrders) {
-      const seeded = createInitialSandboxSeed();
-      localStorage.setItem(STORAGE_ORDERS_KEY, JSON.stringify(seeded.orders));
-      localStorage.setItem(STORAGE_PAYMENTS_KEY, JSON.stringify(seeded.payments));
-      localStorage.setItem(STORAGE_KDS_KEY, JSON.stringify(seeded.kdsUnits));
-      return seeded;
+      localStorage.removeItem('lasopota_preview_orders_v1');
+      localStorage.removeItem('lasopota_preview_payments_v1');
+      localStorage.removeItem('lasopota_preview_kds_v1');
+      const empty = { orders: [] as OpsOrder[], payments: [] as OpsPayment[], kdsUnits: [] as KdsProductionUnit[] };
+      localStorage.setItem(STORAGE_ORDERS_KEY, JSON.stringify(empty.orders));
+      localStorage.setItem(STORAGE_PAYMENTS_KEY, JSON.stringify(empty.payments));
+      localStorage.setItem(STORAGE_KDS_KEY, JSON.stringify(empty.kdsUnits));
+      return empty;
     }
 
     const parsedOrders = (JSON.parse(rawOrders) as Array<Partial<OpsOrder>>).map((o, idx) => ({
@@ -443,7 +201,7 @@ function hydrateState(): {
 
     return { orders: parsedOrders, payments: parsedPayments, kdsUnits: parsedKds };
   } catch {
-    return createInitialSandboxSeed();
+    return { orders: [], payments: [], kdsUnits: [] };
   }
 }
 
