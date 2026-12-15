@@ -1,6 +1,8 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ENV, isOpsSubdomain } from '@/lib/env';
+import { useCmsStore } from '@/lib/cmsStore';
+import { useDynamicCatalogStore } from '@/lib/dynamicCatalogStore';
 import { PublicSitePage } from '@/modules/public-site/PublicSitePage';
 import { OrderingPage } from '@/modules/ordering/OrderingPage';
 
@@ -16,6 +18,11 @@ function OpsSuspenseFallback() {
 }
 
 export function AppRouter() {
+  useEffect(() => {
+    void useCmsStore.getState().syncFromSupabase(false);
+    void useDynamicCatalogStore.getState().syncFromSupabase();
+  }, []);
+
   // Modo Subdominio: ops.tudominio.com sirve exclusivamente el Pilar 3
   if (isOpsSubdomain()) {
     return (

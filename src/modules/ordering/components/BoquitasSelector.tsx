@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Plus, Minus, Sparkles, ChevronDown, ChevronUp, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { BOQUITAS_CATALOG } from '@/data/fullCatalogData';
+import { useOverlayCatalogItems } from '@/lib/useLiveCatalog';
 import { formatLempiras, validateBoquitasOrder } from '@/lib/pricing';
 import { useCartStore } from '../store/cartStore';
 
@@ -11,20 +12,24 @@ interface BoquitasSelectorProps {
 
 export function BoquitasSelector({ minUnits = 25, compact = false }: BoquitasSelectorProps) {
   const { items, setBoquitaQuantity } = useCartStore();
+  const liveBoquitas = useOverlayCatalogItems(BOQUITAS_CATALOG);
+  const unitPrice = liveBoquitas[0]?.price ?? 20;
 
   const qtyBySku = new Map(
     items.filter((i) => i.categoryKind === 'boquita').map((i) => [i.sku, i.quantity]),
   );
   const totalUnits = Array.from(qtyBySku.values()).reduce((sum, n) => sum + n, 0);
-  const validation = validateBoquitasOrder(totalUnits, 20, minUnits);
+  const validation = validateBoquitasOrder(totalUnits, unitPrice, minUnits);
   const progressPct = Math.min(100, Math.round((totalUnits / minUnits) * 100));
 
   const renderGroup = (group: 'Saladas' | 'Dulces') => {
-    const list = BOQUITAS_CATALOG.filter((b) => b.group === group);
+    const list = liveBoquitas.filter((b) => b.group === group);
     return (
       <div className="space-y-2.5">
         <h4 className="text-xs uppercase tracking-[0.2em] text-[#D4AF37] font-semibold">
-          {group === 'Saladas' ? 'Boquitas Saladas · L. 20 c/u' : 'Boquitas Dulces · L. 20 c/u'}
+          {group === 'Saladas'
+            ? `Boquitas Saladas · ${formatLempiras(unitPrice)} c/u`
+            : `Boquitas Dulces · ${formatLempiras(unitPrice)} c/u`}
         </h4>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {list.map((boq) => {

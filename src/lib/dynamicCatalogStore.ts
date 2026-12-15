@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { supabase } from './supabase';
 import {
   ARMA_TU_CENA_EXTRAS,
   ARMA_TU_CENA_MEATS,
@@ -163,10 +164,114 @@ function buildInitialLandings(): ManagedLanding[] {
   return Object.values(OFFICIAL_LANDINGS).map((l) => ({ ...l, isActive: true }));
 }
 
+async function pushProductToSupabase(
+  sku: string,
+  patch: Partial<Pick<EditableProductRecord, 'name' | 'description' | 'price' | 'compareAtPrice' | 'isAvailable'>>,
+): Promise<string | null> {
+  if (!supabase) return null;
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) return null;
+
+    const payload: Record<string, unknown> = {};
+    if (patch.name !== undefined) payload.name = patch.name;
+    if (patch.description !== undefined) payload.description = patch.description;
+    if (patch.price !== undefined) payload.price = patch.price;
+    if (patch.compareAtPrice !== undefined) payload.compare_at_price = patch.compareAtPrice ?? null;
+    if (patch.isAvailable !== undefined) payload.is_active = patch.isAvailable;
+
+    if (Object.keys(payload).length === 0) return null;
+    const { error } = await supabase.from('products').update(payload).eq('sku', sku);
+    if (error) {
+      console.warn('[Catalog] Error al actualizar producto en Supabase:', error.message);
+      return error.message;
+    }
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : 'Error de red';
+  }
+}
+
+async function pushSalesRuleToSupabase(
+  menuSlug: string,
+  rule: MenuSalesRules,
+): Promise<string | null> {
+  if (!supabase) return null;
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) return null;
+
+    const { data: menuRow } = await supabase
+      .from('menus')
+      .select('id')
+      .eq('slug', menuSlug)
+      .maybeSingle();
+    if (!menuRow?.id) return null;
+
+    const { error } = await supabase
+      .from('menu_sales_rules')
+      .update({
+        min_units: rule.minQuantityUnit === 'unidades' || rule.minQuantityUnit === 'platos' ? rule.minQuantity : null,
+        min_guests: rule.minQuantityUnit === 'invitados' ? rule.minQuantity : null,
+        onsite_service_threshold: rule.onsiteThresholdQty ?? null,
+        mobilization_notice: rule.onsiteMobilizationNotice ?? null,
+      })
+      .eq('menu_id', menuRow.id);
+
+    if (error) {
+      console.warn('[Catalog] Error al actualizar regla en Supabase:', error.message);
+      return error.message;
+    }
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : 'Error de red';
+  }
+}
+
+async function pushLandingToSupabase(landing: ManagedLanding): Promise<string | null> {
+  if (!supabase) return null;
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) return null;
+
+    const { data: menuRow } = await supabase
+      .from('menus')
+      .select('id')
+      .eq('slug', landing.menuSlug)
+      .maybeSingle();
+
+    const { error } = await supabase
+      .from('campaign_landings')
+      .upsert(
+        {
+          slug: landing.slug,
+          title: landing.title,
+          headline: landing.headline,
+          subtitle: landing.subtitle,
+          hero_image_url: landing.heroImageUrl,
+          cta_label: landing.ctaLabel,
+          menu_id: menuRow?.id ?? null,
+          is_active: landing.isActive,
+        },
+        { onConflict: 'slug' },
+      );
+
+    if (error) {
+      console.warn('[Catalog] Error al guardar landing en Supabase:', error.message);
+      return error.message;
+    }
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : 'Error de red';
+  }
+}
+
 interface DynamicCatalogState {
   products: EditableProductRecord[];
   rulesByMenu: Record<string, MenuSalesRules>;
   landings: ManagedLanding[];
+  syncError: string | null;
+  syncFromSupabase: () => Promise<void>;
   updateProduct: (sku: string, patch: Partial<Pick<EditableProductRecord, 'name' | 'description' | 'price' | 'compareAtPrice' | 'isAvailable'>>) => void;
   updateSalesRule: (menuSlug: string, patch: Partial<MenuSalesRules>) => void;
   upsertLanding: (landing: ManagedLanding) => void;
@@ -176,17 +281,111 @@ interface DynamicCatalogState {
 
 export const useDynamicCatalogStore = create<DynamicCatalogState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       products: buildInitialProducts(),
       rulesByMenu: buildInitialRules(),
       landings: buildInitialLandings(),
+      syncError: null,
 
-      updateProduct: (sku, patch) =>
+      syncFromSupabase: async () => {
+        if (!supabase) return;
+        try {
+          // 1. Productos (precios, nombres, disponibilidad)
+          const { data: prodRows, error: prodErr } = await supabase
+            .from('products')
+            .select('sku, name, description, price, compare_at_price, is_active');
+
+          if (!prodErr && prodRows && prodRows.length > 0) {
+            const dbBySku = new Map(prodRows.map((r) => [r.sku as string, r]));
+            set((state) => ({
+              products: state.products.map((p) => {
+                const db = dbBySku.get(p.sku);
+                if (!db) return p;
+                return {
+                  ...p,
+                  name: (db.name as string) ?? p.name,
+                  description: (db.description as string | null) ?? p.description,
+                  price: Number(db.price ?? p.price),
+                  compareAtPrice:
+                    db.compare_at_price !== null && db.compare_at_price !== undefined
+                      ? Number(db.compare_at_price)
+                      : undefined,
+                  isAvailable: db.is_active !== undefined ? Boolean(db.is_active) : p.isAvailable,
+                };
+              }),
+              syncError: null,
+            }));
+          }
+
+          // 2. Reglas de venta por menú
+          const { data: menuRows } = await supabase.from('menus').select('id, slug');
+          const { data: ruleRows } = await supabase.from('menu_sales_rules').select('*');
+          if (menuRows && ruleRows && ruleRows.length > 0) {
+            const slugById = new Map(menuRows.map((m) => [m.id as string, m.slug as string]));
+            const nextRules = { ...get().rulesByMenu };
+            for (const r of ruleRows) {
+              const slug = slugById.get(r.menu_id as string);
+              if (!slug || !nextRules[slug]) continue;
+              const dbMin =
+                nextRules[slug].minQuantityUnit === 'invitados'
+                  ? r.min_guests
+                  : r.min_units;
+              nextRules[slug] = {
+                ...nextRules[slug],
+                minQuantity:
+                  dbMin !== null && dbMin !== undefined
+                    ? Number(dbMin)
+                    : nextRules[slug].minQuantity,
+                onsiteThresholdQty:
+                  r.onsite_service_threshold !== null && r.onsite_service_threshold !== undefined
+                    ? Number(r.onsite_service_threshold)
+                    : nextRules[slug].onsiteThresholdQty,
+                onsiteMobilizationNotice:
+                  (r.mobilization_notice as string | null) ?? nextRules[slug].onsiteMobilizationNotice,
+              };
+            }
+            set({ rulesByMenu: nextRules });
+          }
+
+          // 3. Landings de campaña
+          const { data: landingRows } = await supabase.from('campaign_landings').select('*');
+          if (menuRows && landingRows && landingRows.length > 0) {
+            const slugById = new Map(menuRows.map((m) => [m.id as string, m.slug as string]));
+            const mapped: ManagedLanding[] = landingRows.map((l) => ({
+              slug: String(l.slug),
+              title: String(l.title),
+              headline: String(l.headline),
+              subtitle: String(l.subtitle ?? ''),
+              heroImageUrl: String(l.hero_image_url ?? '/media/campana-navidad-2026.jpg'),
+              ctaLabel: String(l.cta_label ?? 'Armar Mi Pedido Ahora'),
+              menuSlug: (slugById.get(l.menu_id as string) ?? 'navidad-2026') as ManagedLanding['menuSlug'],
+              isActive: l.is_active !== undefined ? Boolean(l.is_active) : true,
+            }));
+            set((state) => {
+              const merged = [...mapped];
+              for (const localL of state.landings) {
+                if (!merged.some((m) => m.slug === localL.slug)) {
+                  merged.push(localL);
+                }
+              }
+              return { landings: merged };
+            });
+          }
+        } catch (err) {
+          console.warn('[Catalog] No se pudo sincronizar desde Supabase:', err);
+        }
+      },
+
+      updateProduct: (sku, patch) => {
         set((state) => ({
           products: state.products.map((p) => (p.sku === sku ? { ...p, ...patch } : p)),
-        })),
+        }));
+        void pushProductToSupabase(sku, patch).then((err) => {
+          if (err) set({ syncError: err });
+        });
+      },
 
-      updateSalesRule: (menuSlug, patch) =>
+      updateSalesRule: (menuSlug, patch) => {
         set((state) => {
           const existing = state.rulesByMenu[menuSlug];
           if (!existing) return state;
@@ -196,29 +395,47 @@ export const useDynamicCatalogStore = create<DynamicCatalogState>()(
               [menuSlug]: { ...existing, ...patch },
             },
           };
-        }),
+        });
+        const updatedRule = get().rulesByMenu[menuSlug];
+        if (updatedRule) {
+          void pushSalesRuleToSupabase(menuSlug, updatedRule).then((err) => {
+            if (err) set({ syncError: err });
+          });
+        }
+      },
 
-      upsertLanding: (landing) =>
+      upsertLanding: (landing) => {
+        const cleanSlug = landing.slug
+          .toLowerCase()
+          .replace(/[^a-z0-9-]+/g, '-')
+          .replace(/^-|-$/g, '');
+        const normalized = { ...landing, slug: cleanSlug };
         set((state) => {
-          const cleanSlug = landing.slug
-            .toLowerCase()
-            .replace(/[^a-z0-9-]+/g, '-')
-            .replace(/^-|-$/g, '');
-          const normalized = { ...landing, slug: cleanSlug };
           const exists = state.landings.some((l) => l.slug === cleanSlug);
           return {
             landings: exists
               ? state.landings.map((l) => (l.slug === cleanSlug ? normalized : l))
               : [normalized, ...state.landings],
           };
-        }),
+        });
+        void pushLandingToSupabase(normalized).then((err) => {
+          if (err) set({ syncError: err });
+        });
+      },
 
-      toggleLandingActive: (slug) =>
+      toggleLandingActive: (slug) => {
         set((state) => ({
           landings: state.landings.map((l) =>
             l.slug === slug ? { ...l, isActive: !l.isActive } : l,
           ),
-        })),
+        }));
+        const target = get().landings.find((l) => l.slug === slug);
+        if (target) {
+          void pushLandingToSupabase(target).then((err) => {
+            if (err) set({ syncError: err });
+          });
+        }
+      },
 
       resetToOfficialDefaults: () =>
         set({

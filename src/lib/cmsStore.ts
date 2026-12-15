@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { supabase } from './supabase';
 
 export type CmsSectionType =
   | 'hero'
@@ -385,10 +386,115 @@ const INITIAL_SECTIONS: CmsSectionRecord[] = [
   },
 ];
 
+function normalizeSectionConfig(
+  sectionType: CmsSectionType,
+  raw: Record<string, unknown> | null | undefined,
+  fallback: Record<string, unknown> = {},
+): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object') return { ...fallback };
+  const merged: Record<string, unknown> = { ...fallback, ...raw };
+
+  if (sectionType === 'hero') {
+    const primaryCta = raw.primaryCta as { label?: string; targetValue?: string } | undefined;
+    const secondaryCta = raw.secondaryCta as { label?: string; targetValue?: string } | undefined;
+    if (!merged.primaryCtaLabel && primaryCta?.label) merged.primaryCtaLabel = primaryCta.label;
+    if (!merged.primaryCtaPath && primaryCta?.targetValue) merged.primaryCtaPath = primaryCta.targetValue;
+    if (!merged.secondaryCtaLabel && secondaryCta?.label) merged.secondaryCtaLabel = secondaryCta.label;
+    if (!merged.secondaryWaText && secondaryCta?.targetValue) merged.secondaryWaText = secondaryCta.targetValue;
+  }
+
+  if (sectionType === 'services_grid' && Array.isArray(raw.cards)) {
+    merged.cards = (raw.cards as Record<string, unknown>[]).map((card, idx) => ({
+      ...card,
+      id: (card.id as string) ?? `srv-${idx + 1}`,
+      actionPath: (card.actionPath as string) ?? (card.actionValue as string) ?? '/menus',
+    }));
+  }
+
+  return merged;
+}
+
+async function pushSettingsToSupabase(settings: CmsSiteSettings): Promise<string | null> {
+  if (!supabase) return null;
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) return null;
+    const { error } = await supabase
+      .from('site_settings')
+      .upsert(
+        {
+          id: 1,
+          brand_name: settings.brandName,
+          catering_brand_name: settings.cateringBrandName,
+          whatsapp_number: settings.whatsappNumber,
+          whatsapp_display: settings.whatsappDisplay,
+          city_location: settings.cityLocation,
+          footer_slogan: settings.footerSlogan,
+          accent_color: settings.accentColor,
+          social_links: {
+            instagram: settings.instagramUrl,
+            facebook: settings.facebookUrl,
+          },
+          bank_accounts: settings.bankAccountsText ? [{ summary: settings.bankAccountsText }] : [],
+        },
+        { onConflict: 'id' },
+      );
+    if (error) {
+      console.warn('[CMS] Error al guardar site_settings en Supabase:', error.message);
+      return error.message;
+    }
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : 'Error de red';
+  }
+}
+
+async function pushSectionsToSupabase(
+  sections: CmsSectionRecord[],
+  publishNow: boolean,
+): Promise<string | null> {
+  if (!supabase) return null;
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) return null;
+
+    const nowIso = new Date().toISOString();
+    const payload = sections.map((sec) => ({
+      section_key: sec.sectionKey,
+      section_type: sec.sectionType,
+      label: sec.label,
+      sort_order: sec.sortOrder,
+      is_visible: sec.isVisible,
+      draft_config: sec.draftConfig,
+      ...(publishNow
+        ? {
+            published_config: sec.publishedConfig,
+            previous_published_config: sec.previousPublishedConfig ?? null,
+            published_at: nowIso,
+          }
+        : {}),
+    }));
+
+    const { error } = await supabase
+      .from('cms_sections')
+      .upsert(payload, { onConflict: 'section_key' });
+
+    if (error) {
+      console.warn('[CMS] Error al guardar cms_sections en Supabase:', error.message);
+      return error.message;
+    }
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : 'Error de red';
+  }
+}
+
 interface CmsStoreState {
   settings: CmsSiteSettings;
   sections: CmsSectionRecord[];
   hasUnpublishedChanges: boolean;
+  syncError: string | null;
+  syncFromSupabase: (includeDrafts?: boolean) => Promise<void>;
   updateSettings: (patch: Partial<CmsSiteSettings>) => void;
   updateSectionDraft: (id: string, patch: Record<string, unknown>) => void;
   toggleSectionVisibility: (id: string) => void;
@@ -406,9 +512,112 @@ export const useCmsStore = create<CmsStoreState>()(
       settings: DEFAULT_SETTINGS,
       sections: INITIAL_SECTIONS,
       hasUnpublishedChanges: false,
+      syncError: null,
 
-      updateSettings: (patch) =>
-        set((s) => ({ settings: { ...s.settings, ...patch } })),
+      syncFromSupabase: async (includeDrafts = false) => {
+        if (!supabase) return;
+        try {
+          const settingsTable = includeDrafts ? 'site_settings' : 'public_site_settings';
+          const { data: sRow, error: sErr } = await supabase
+            .from(settingsTable)
+            .select('*')
+            .limit(1)
+            .maybeSingle();
+
+          if (!sErr && sRow) {
+            const social = (sRow.social_links ?? {}) as Record<string, string>;
+            const banks = Array.isArray(sRow.bank_accounts) ? sRow.bank_accounts : [];
+            const bankSummary =
+              (banks[0] as { summary?: string } | undefined)?.summary ??
+              get().settings.bankAccountsText;
+
+            set((state) => ({
+              settings: {
+                ...state.settings,
+                brandName: sRow.brand_name ?? state.settings.brandName,
+                cateringBrandName: sRow.catering_brand_name ?? state.settings.cateringBrandName,
+                whatsappNumber: sRow.whatsapp_number ?? state.settings.whatsappNumber,
+                whatsappDisplay: sRow.whatsapp_display ?? state.settings.whatsappDisplay,
+                cityLocation: sRow.city_location ?? state.settings.cityLocation,
+                footerSlogan: sRow.footer_slogan ?? state.settings.footerSlogan,
+                accentColor: sRow.accent_color ?? state.settings.accentColor,
+                instagramUrl: social.instagram ?? state.settings.instagramUrl,
+                facebookUrl: social.facebook ?? state.settings.facebookUrl,
+                bankAccountsText: bankSummary,
+              },
+            }));
+          }
+
+          let secRows: Record<string, unknown>[] | null = null;
+          if (includeDrafts) {
+            const { data, error } = await supabase
+              .from('cms_sections')
+              .select('*')
+              .order('sort_order', { ascending: true });
+            if (!error && data) secRows = data as Record<string, unknown>[];
+          }
+          if (!secRows) {
+            const { data, error } = await supabase
+              .from('public_cms_sections')
+              .select('*')
+              .order('sort_order', { ascending: true });
+            if (!error && data) secRows = data as Record<string, unknown>[];
+          }
+
+          if (secRows && secRows.length > 0) {
+            const initialByKey = new Map(INITIAL_SECTIONS.map((s) => [s.sectionKey, s]));
+            const mapped: CmsSectionRecord[] = secRows.map((row) => {
+              const key = String(row.section_key);
+              const type = row.section_type as CmsSectionType;
+              const fallback = initialByKey.get(key);
+              const pubRaw = row.published_config as Record<string, unknown> | undefined;
+              const draftRaw = (row.draft_config as Record<string, unknown> | undefined) ?? pubRaw;
+
+              const publishedConfig = normalizeSectionConfig(
+                type,
+                pubRaw,
+                fallback?.publishedConfig ?? {},
+              );
+              const draftConfig = normalizeSectionConfig(
+                type,
+                draftRaw,
+                publishedConfig,
+              );
+
+              return {
+                id: fallback?.id ?? String(row.id),
+                sectionKey: key,
+                sectionType: type,
+                label: String(row.label ?? fallback?.label ?? key),
+                sortOrder: Number(row.sort_order ?? fallback?.sortOrder ?? 99),
+                isVisible: row.is_visible !== undefined ? Boolean(row.is_visible) : true,
+                draftConfig,
+                publishedConfig,
+                previousPublishedConfig:
+                  (row.previous_published_config as Record<string, unknown> | null) ?? null,
+              };
+            });
+
+            // Conserva secciones locales nuevas que aún no existan en Supabase
+            for (const initSec of INITIAL_SECTIONS) {
+              if (!mapped.some((m) => m.sectionKey === initSec.sectionKey)) {
+                mapped.push(initSec);
+              }
+            }
+            mapped.sort((a, b) => a.sortOrder - b.sortOrder);
+            set({ sections: mapped, syncError: null });
+          }
+        } catch (err) {
+          console.warn('[CMS] No se pudo sincronizar desde Supabase:', err);
+        }
+      },
+
+      updateSettings: (patch) => {
+        set((s) => ({ settings: { ...s.settings, ...patch } }));
+        void pushSettingsToSupabase(get().settings).then((err) => {
+          if (err) set({ syncError: err });
+        });
+      },
 
       updateSectionDraft: (id, patch) =>
         set((s) => ({
@@ -483,15 +692,25 @@ export const useCmsStore = create<CmsStoreState>()(
           sections: s.sections.filter((sec) => sec.id !== id),
         })),
 
-      publishAllDrafts: () =>
+      publishAllDrafts: () => {
         set((s) => ({
           hasUnpublishedChanges: false,
+          syncError: null,
           sections: s.sections.map((sec) => ({
             ...sec,
             previousPublishedConfig: sec.publishedConfig,
             publishedConfig: { ...sec.draftConfig },
           })),
-        })),
+        }));
+        const current = get();
+        void Promise.all([
+          pushSettingsToSupabase(current.settings),
+          pushSectionsToSupabase(current.sections, true),
+        ]).then(([err1, err2]) => {
+          const err = err1 || err2;
+          if (err) set({ syncError: err });
+        });
+      },
 
       discardDrafts: () =>
         set((s) => ({
@@ -517,6 +736,9 @@ export const useCmsStore = create<CmsStoreState>()(
               : sec,
           ),
         }));
+        void pushSectionsToSupabase(get().sections, true).then((err) => {
+          if (err) set({ syncError: err });
+        });
         return true;
       },
     }),

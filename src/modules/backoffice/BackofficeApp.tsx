@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import type { PermissionCode } from '@/types/domain';
 import { injectOpsManifest } from '@/lib/pwaPush';
+import { useCmsStore } from '@/lib/cmsStore';
+import { useDynamicCatalogStore } from '@/lib/dynamicCatalogStore';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { OpsLoginPage } from './auth/OpsLoginPage';
 import { OrdersAgendaView } from './orders-agenda/OrdersAgendaView';
@@ -80,11 +82,15 @@ function OpsWorkspace() {
     document.head.appendChild(meta);
     const cleanupManifest = injectOpsManifest();
     syncFromStorage();
+    if (user) {
+      void useCmsStore.getState().syncFromSupabase(true);
+      void useDynamicCatalogStore.getState().syncFromSupabase();
+    }
     return () => {
       document.head.removeChild(meta);
       cleanupManifest();
     };
-  }, [syncFromStorage]);
+  }, [syncFromStorage, user]);
 
   if (loading) {
     return (
