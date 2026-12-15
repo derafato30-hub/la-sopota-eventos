@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { supabase } from './supabase';
+import { fixMojibake, fixMojibakeDeep } from './encoding';
 
 export type CmsSectionType =
   | 'hero'
@@ -534,16 +535,16 @@ export const useCmsStore = create<CmsStoreState>()(
             set((state) => ({
               settings: {
                 ...state.settings,
-                brandName: sRow.brand_name ?? state.settings.brandName,
-                cateringBrandName: sRow.catering_brand_name ?? state.settings.cateringBrandName,
+                brandName: fixMojibake(sRow.brand_name ?? state.settings.brandName),
+                cateringBrandName: fixMojibake(sRow.catering_brand_name ?? state.settings.cateringBrandName),
                 whatsappNumber: sRow.whatsapp_number ?? state.settings.whatsappNumber,
                 whatsappDisplay: sRow.whatsapp_display ?? state.settings.whatsappDisplay,
-                cityLocation: sRow.city_location ?? state.settings.cityLocation,
-                footerSlogan: sRow.footer_slogan ?? state.settings.footerSlogan,
+                cityLocation: fixMojibake(sRow.city_location ?? state.settings.cityLocation),
+                footerSlogan: fixMojibake(sRow.footer_slogan ?? state.settings.footerSlogan),
                 accentColor: sRow.accent_color ?? state.settings.accentColor,
                 instagramUrl: social.instagram ?? state.settings.instagramUrl,
                 facebookUrl: social.facebook ?? state.settings.facebookUrl,
-                bankAccountsText: bankSummary,
+                bankAccountsText: fixMojibake(bankSummary),
               },
             }));
           }
@@ -573,22 +574,26 @@ export const useCmsStore = create<CmsStoreState>()(
               const pubRaw = row.published_config as Record<string, unknown> | undefined;
               const draftRaw = (row.draft_config as Record<string, unknown> | undefined) ?? pubRaw;
 
-              const publishedConfig = normalizeSectionConfig(
-                type,
-                pubRaw,
-                fallback?.publishedConfig ?? {},
+              const publishedConfig = fixMojibakeDeep(
+                normalizeSectionConfig(
+                  type,
+                  pubRaw,
+                  fallback?.publishedConfig ?? {},
+                ),
               );
-              const draftConfig = normalizeSectionConfig(
-                type,
-                draftRaw,
-                publishedConfig,
+              const draftConfig = fixMojibakeDeep(
+                normalizeSectionConfig(
+                  type,
+                  draftRaw,
+                  publishedConfig,
+                ),
               );
 
               return {
                 id: fallback?.id ?? String(row.id),
                 sectionKey: key,
                 sectionType: type,
-                label: String(row.label ?? fallback?.label ?? key),
+                label: fixMojibake(String(row.label ?? fallback?.label ?? key)),
                 sortOrder: Number(row.sort_order ?? fallback?.sortOrder ?? 99),
                 isVisible: row.is_visible !== undefined ? Boolean(row.is_visible) : true,
                 draftConfig,

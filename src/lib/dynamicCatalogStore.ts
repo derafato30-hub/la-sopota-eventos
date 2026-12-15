@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { supabase } from './supabase';
+import { fixMojibake } from './encoding';
 import {
   ARMA_TU_CENA_EXTRAS,
   ARMA_TU_CENA_MEATS,
@@ -303,8 +304,8 @@ export const useDynamicCatalogStore = create<DynamicCatalogState>()(
                 if (!db) return p;
                 return {
                   ...p,
-                  name: (db.name as string) ?? p.name,
-                  description: (db.description as string | null) ?? p.description,
+                  name: fixMojibake((db.name as string) ?? p.name),
+                  description: db.description ? fixMojibake(db.description as string) : p.description,
                   price: Number(db.price ?? p.price),
                   compareAtPrice:
                     db.compare_at_price !== null && db.compare_at_price !== undefined
@@ -341,7 +342,9 @@ export const useDynamicCatalogStore = create<DynamicCatalogState>()(
                     ? Number(r.onsite_service_threshold)
                     : nextRules[slug].onsiteThresholdQty,
                 onsiteMobilizationNotice:
-                  (r.mobilization_notice as string | null) ?? nextRules[slug].onsiteMobilizationNotice,
+                  r.mobilization_notice
+                    ? fixMojibake(r.mobilization_notice as string)
+                    : nextRules[slug].onsiteMobilizationNotice,
               };
             }
             set({ rulesByMenu: nextRules });
@@ -353,11 +356,11 @@ export const useDynamicCatalogStore = create<DynamicCatalogState>()(
             const slugById = new Map(menuRows.map((m) => [m.id as string, m.slug as string]));
             const mapped: ManagedLanding[] = landingRows.map((l) => ({
               slug: String(l.slug),
-              title: String(l.title),
-              headline: String(l.headline),
-              subtitle: String(l.subtitle ?? ''),
+              title: fixMojibake(String(l.title)),
+              headline: fixMojibake(String(l.headline)),
+              subtitle: fixMojibake(String(l.subtitle ?? '')),
               heroImageUrl: String(l.hero_image_url ?? '/media/campana-navidad-2026.jpg'),
-              ctaLabel: String(l.cta_label ?? 'Armar Mi Pedido Ahora'),
+              ctaLabel: fixMojibake(String(l.cta_label ?? 'Armar Mi Pedido Ahora')),
               menuSlug: (slugById.get(l.menu_id as string) ?? 'navidad-2026') as ManagedLanding['menuSlug'],
               isActive: l.is_active !== undefined ? Boolean(l.is_active) : true,
             }));
