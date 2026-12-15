@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /ops-sopota-interno
+Disallow: /ops-sopota-interno/

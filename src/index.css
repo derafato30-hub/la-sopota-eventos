@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #141311;
+  --color-surface-card: #1e1c19;
+  --color-surface-elevated: #282520;
+  --color-brand-gold: #d4af37;
+  --color-brand-gold-light: #e7c967;
+  --color-ivory: #f7f5f0;
+  --color-muted: #a69f92;
+
+  --font-serif: "Playfair Display", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: #141311;
+    color: #f7f5f0;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Impresión dual para Comandas KDS (80mm térmica y Carta/A4) */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  body.print-thermal-80mm {
+    width: 80mm;
+    margin: 0;
+    padding: 4mm;
+    font-size: 11px;
+  }
+  body.print-letter-a4 {
+    width: 210mm;
+    margin: 10mm;
+    font-size: 12px;
+  }
+}

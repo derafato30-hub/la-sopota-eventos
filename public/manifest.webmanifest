@@ -1,0 +1,19 @@
+{
+  "name": "La Sopota Eventos",
+  "short_name": "La Sopota",
+  "description": "Banquetes familiares, cenas navideñas, catering corporativo y eventos casuales en Comayagua.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#141311",
+  "theme_color": "#D4AF37",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
