@@ -1012,17 +1012,17 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     set({ orders: updatedOrders, payments: updatedPayments, kdsUnits: updatedKds });
 
     if (supabase && isUuid(orderId)) {
-      void supabase
-        .from('orders')
-        .delete()
-        .eq('id', orderId)
-        .then(({ error }) => {
-          if (error) {
-            set({
-              syncError: `No se pudo eliminar en Supabase (${error.message}). Asegúrate de haber ejecutado PUBLIC_ORDER_RPC.sql en Supabase.`,
-            });
-          }
-        });
+      void (async () => {
+        const { error: rpcErr } = await supabase.rpc('delete_order_admin', { p_order_id: orderId });
+        if (!rpcErr) return;
+
+        const { error } = await supabase.from('orders').delete().eq('id', orderId);
+        if (error) {
+          set({
+            syncError: `No se pudo eliminar en Supabase (${error.message}). Ejecuta el PUBLIC_ORDER_RPC.sql actualizado en Supabase.`,
+          });
+        }
+      })();
     }
   },
 

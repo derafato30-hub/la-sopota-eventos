@@ -151,3 +151,24 @@ $$;
 GRANT EXECUTE ON FUNCTION public.submit_public_order(
   TEXT, TEXT, TEXT, DATE, TIME, INT, BOOLEAN, TEXT, BOOLEAN, NUMERIC, TEXT, JSONB, JSONB
 ) TO anon, authenticated, service_role;
+
+-- 3. Función segura para eliminar un pedido completo (incluyendo sus pagos y bandejas KDS)
+-- cuando el administrador tiene permiso 'orders:cancel_delete'.
+CREATE OR REPLACE FUNCTION public.delete_order_admin(p_order_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.has_permission('orders:cancel_delete') THEN
+    RAISE EXCEPTION 'Sin permiso para eliminar pedidos.';
+  END IF;
+
+  -- Permite que el ON DELETE CASCADE limpie order_payments sin disparar el bloqueo de pagos sueltos
+  UPDATE public.orders SET is_test_order = TRUE WHERE id = p_order_id;
+  DELETE FROM public.orders WHERE id = p_order_id;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.delete_order_admin(UUID) TO authenticated, service_role;
