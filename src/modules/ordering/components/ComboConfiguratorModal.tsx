@@ -104,6 +104,14 @@ export function ComboConfiguratorModal({
     quantity,
   });
 
+  const proteinSurcharge = (combo.proteinConfig?.options ?? []).reduce(
+    (sum, opt) => sum + (opt.surcharge ?? 0) * (proteinCounts[opt.key] ?? 0),
+    0,
+  );
+  const totalUnitSurcharge = pricing.unitSurchargeTotal + proteinSurcharge;
+  const totalUnitFinalPrice = pricing.unitFinalPrice + proteinSurcharge;
+  const totalLineAmount = totalUnitFinalPrice * quantity;
+
   const requiredProteins = combo.proteinConfig?.requiredCount ?? 0;
   const currentProteinTotal = Object.values(proteinCounts).reduce((s, n) => s + n, 0);
   const proteinsValid = !combo.proteinConfig || currentProteinTotal === requiredProteins;
@@ -119,7 +127,11 @@ export function ComboConfiguratorModal({
   const handleConfirm = () => {
     if (!proteinsValid || !sidesValid) return;
     const selectedProteins = (combo.proteinConfig?.options ?? [])
-      .map((opt) => ({ key: opt.key, name: opt.name, count: proteinCounts[opt.key] ?? 0 }))
+      .map((opt) => ({
+        key: opt.key,
+        name: opt.surcharge ? `${opt.name} (+${formatLempiras(opt.surcharge)})` : opt.name,
+        count: proteinCounts[opt.key] ?? 0,
+      }))
       .filter((p) => p.count > 0);
 
     onConfirm({
@@ -127,8 +139,8 @@ export function ComboConfiguratorModal({
       quantity,
       selectedProteins,
       selectedSides,
-      unitSurcharge: pricing.unitSurchargeTotal,
-      unitFinalPrice: pricing.unitFinalPrice,
+      unitSurcharge: totalUnitSurcharge,
+      unitFinalPrice: totalUnitFinalPrice,
     });
   };
 
@@ -284,7 +296,9 @@ export function ComboConfiguratorModal({
                     1
                   </span>
                   {combo.proteinConfig.requiredCount === 1
-                    ? 'Elige tu Bandeja de Carne (5 lbs)'
+                    ? combo.sku === 'NAV-CMB5-NOCHEBUENA'
+                      ? 'Elige tu Pollo (4 a 6 lbs)'
+                      : 'Elige tu Bandeja de Carne (5 lbs)'
                     : 'Elige tus 2 Bandejas de Carne (10 lbs en total · Mezcla permitida)'}
                 </h3>
               </div>
@@ -298,14 +312,23 @@ export function ComboConfiguratorModal({
                         key={opt.key}
                         type="button"
                         onClick={() => handleSelectSingleProtein(opt.key)}
-                        className={`rounded-xl border px-4 py-3 text-left text-sm font-medium flex items-center justify-between cursor-pointer ${
+                        className={`rounded-xl border px-4 py-3 text-left text-sm font-medium flex items-center justify-between gap-2 cursor-pointer ${
                           active
                             ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#F7F5F0]'
                             : 'border-white/10 bg-[#141311] text-[#F7F5F0]/80'
                         }`}
                       >
-                        <span>{opt.name}</span>
-                        {active && <Check className="w-4 h-4 text-[#D4AF37]" />}
+                        <div>
+                          <span className="block">{opt.name}</span>
+                          {opt.surcharge ? (
+                            <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full tabular-nums">
+                              <Sparkles className="w-3 h-3" />+{formatLempiras(opt.surcharge)} extra
+                            </span>
+                          ) : (
+                            <span className="inline-block mt-1 text-[11px] text-emerald-400/90">Incluido</span>
+                          )}
+                        </div>
+                        {active && <Check className="w-4 h-4 text-[#D4AF37] shrink-0" />}
                       </button>
                     );
                   })}
@@ -435,12 +458,12 @@ export function ComboConfiguratorModal({
             </div>
             <div className="text-right sm:text-left">
               <p className="text-[11px] text-[#A69F92]">
-                {pricing.unitSurchargeTotal > 0
-                  ? `Incluye +${formatLempiras(pricing.unitSurchargeTotal)} Premium c/u`
+                {totalUnitSurcharge > 0
+                  ? `Incluye +${formatLempiras(totalUnitSurcharge)} adicional c/u`
                   : 'Sin recargos adicionales'}
               </p>
               <p className="text-lg font-bold text-[#D4AF37] tabular-nums">
-                {formatLempiras(pricing.lineTotal)}
+                {formatLempiras(totalLineAmount)}
               </p>
             </div>
           </div>

@@ -14,7 +14,7 @@ export interface CatalogProductItem {
   proteinConfig?: {
     requiredCount: number;
     allowMix: boolean;
-    options: Array<{ key: string; name: string }>;
+    options: Array<{ key: string; name: string; surcharge?: number }>;
   };
   salsaOptions?: string[];
   meatChoiceCount?: number;
@@ -181,10 +181,18 @@ export const CHRISTMAS_COMBOS: CatalogProductItem[] = [
     servingsPax: 5,
     pricingUnit: 'combo',
     includes: [
-      '1 Pollo horneado tradicional (4 a 6 libras)',
+      '1 Pollo horneado tradicional (o Pollo relleno por +L. 80)',
       '3 Guarniciones a elegir (para 5 personas)',
       '5 Panecillos',
     ],
+    proteinConfig: {
+      requiredCount: 1,
+      allowMix: false,
+      options: [
+        { key: 'pollo_tradicional', name: 'Pollo horneado tradicional (4 a 6 lbs)' },
+        { key: 'pollo_relleno', name: 'Pollo relleno (4 a 6 lbs)', surcharge: 80 },
+      ],
+    },
   },
   {
     sku: 'NAV-CMB5-TRADICION',
