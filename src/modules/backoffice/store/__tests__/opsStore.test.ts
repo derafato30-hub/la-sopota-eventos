@@ -154,4 +154,60 @@ describe('Operación Pilar 3 (opsStore) — Pagos Flexibles, KDS y Sandbox', () 
     const exists = useOpsStore.getState().orders.some((o) => o.id === order.id);
     expect(exists).toBe(false);
   });
+
+  it('al aprobar un pedido que ya tiene abono lo marca como confirmed (no Sin Abono) y genera KDS para el 24', () => {
+    const order = useOpsStore.getState().createManualOrder({
+      customerName: 'Cliente Nochebuena Con Abono',
+      customerPhone: '9888-1122',
+      eventType: 'seasonal',
+      eventDate: '2026-12-24',
+      eventTime: '18:00',
+      hasCateringMobilization: false,
+      itemDescription: 'Combo Nochebuena Clásica',
+      totalAmount: 920,
+      isTestOrder: true,
+      initialStatus: 'pending_review',
+    });
+
+    // Registrar abono mientras aún está en revisión o tras aprobar
+    useOpsStore.getState().recordPayment(order.id, {
+      amount: 460,
+      method: 'transferencia_bac',
+      paidAt: '2026-12-21T12:00:00Z',
+      recordedByName: 'Admin',
+    });
+
+    // Simular que vuelve a llamarse approveOrder sobre un pedido que ya tiene abono
+    useOpsStore.getState().updateOrder(order.id, { status: 'pending_review' });
+    useOpsStore.getState().approveOrder(order.id);
+
+    const updated = useOpsStore.getState().orders.find((o) => o.id === order.id)!;
+    expect(updated.paidAmount).toBe(460);
+    expect(updated.status).toBe('confirmed');
+
+    const kds = useOpsStore.getState().kdsUnits.filter((u) => u.orderId === order.id && u.eventDate === '2026-12-24');
+    expect(kds.length).toBeGreaterThan(0);
+  });
+
+  it('al aprobar un pedido sin abono pasa a approved y genera sus unidades en KDS', () => {
+    const order = useOpsStore.getState().createManualOrder({
+      customerName: 'Cliente Nochebuena Sin Abono',
+      customerPhone: '9777-3344',
+      eventType: 'seasonal',
+      eventDate: '2026-12-24',
+      eventTime: '19:00',
+      hasCateringMobilization: false,
+      itemDescription: 'Combo Tradición Hondureña',
+      totalAmount: 1590,
+      isTestOrder: true,
+      initialStatus: 'pending_review',
+    });
+
+    useOpsStore.getState().approveOrder(order.id);
+
+    const updated = useOpsStore.getState().orders.find((o) => o.id === order.id)!;
+    expect(updated.paidAmount).toBe(0);
+    expect(updated.status).toBe('approved');
+    expect(useOpsStore.getState().kdsUnits.some((u) => u.orderId === order.id)).toBe(true);
+  });
 });

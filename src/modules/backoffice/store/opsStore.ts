@@ -267,6 +267,9 @@ interface OpsStoreState {
   orders: OpsOrder[];
   payments: OpsPayment[];
   kdsUnits: KdsProductionUnit[];
+  syncError: string | null;
+  isSyncing: boolean;
+  clearSyncError: () => void;
   syncFromStorage: () => void;
   syncFromSupabase: () => Promise<void>;
   approveOrder: (orderId: string) => void;
@@ -334,10 +337,76 @@ interface OpsStoreState {
 
 const initial = hydrateState();
 
+async function insertOrderToSupabase(
+  tempOrder: OpsOrder,
+  onSynced: (realId: string, realCode: string) => void,
+  onError: (msg: string) => void,
+) {
+  if (!supabase) return;
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) return;
+
+    const { data: insertedOrder, error: ordErr } = await supabase
+      .from('orders')
+      .insert({
+        customer_name_snapshot: tempOrder.customerName,
+        customer_phone_snapshot: tempOrder.customerPhone,
+        event_type: tempOrder.eventType,
+        event_date: tempOrder.eventDate,
+        event_time: tempOrder.eventTime,
+        guest_count: tempOrder.guestCount ?? null,
+        has_catering_mobilization: tempOrder.hasCateringMobilization,
+        event_location_notes: tempOrder.locationNotes ?? null,
+        status: tempOrder.status,
+        is_short_notice: tempOrder.isShortNotice,
+        subtotal: tempOrder.totalAmount,
+        total_amount: tempOrder.totalAmount,
+        paid_amount: tempOrder.paidAmount,
+        balance_due: tempOrder.balanceDue,
+        payment_status: tempOrder.paymentStatus,
+        kitchen_status: tempOrder.kitchenStatus,
+        notes: tempOrder.notes ?? null,
+        is_test_order: tempOrder.isTestOrder,
+      })
+      .select('id, order_code')
+      .single();
+
+    if (ordErr || !insertedOrder) {
+      onError(`No se pudo guardar el pedido en Supabase: ${ordErr?.message ?? 'Error desconocido'}`);
+      return;
+    }
+
+    if (tempOrder.items.length > 0) {
+      const itemsPayload = tempOrder.items.map((it, idx) => ({
+        order_id: insertedOrder.id,
+        item_name_snapshot: it.name,
+        item_kind: it.categoryKind,
+        servings_pax: it.servingsPax ?? null,
+        quantity: it.quantity,
+        unit_price: it.unitPrice,
+        surcharge_total: it.surchargePerUnit ?? 0,
+        line_total: it.lineTotal,
+        notes: JSON.stringify(it),
+        sort_order: idx,
+      }));
+      await supabase.from('order_items').insert(itemsPayload);
+    }
+
+    onSynced(String(insertedOrder.id), String(insertedOrder.order_code));
+  } catch (err) {
+    onError(err instanceof Error ? err.message : 'Error de red al guardar pedido');
+  }
+}
+
 export const useOpsStore = create<OpsStoreState>((set, get) => ({
   orders: initial.orders,
   payments: initial.payments,
   kdsUnits: initial.kdsUnits,
+  syncError: null,
+  isSyncing: false,
+
+  clearSyncError: () => set({ syncError: null }),
 
   syncFromStorage: () => {
     const fresh = hydrateState();
@@ -346,9 +415,13 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
 
   syncFromSupabase: async () => {
     if (!supabase) return;
+    set({ isSyncing: true });
     try {
       const { data: sessionData } = await supabase.auth.getSession();
-      if (!sessionData.session) return;
+      if (!sessionData.session) {
+        set({ isSyncing: false });
+        return;
+      }
 
       const { data: orderRows, error: ordErr } = await supabase
         .from('orders')
@@ -356,14 +429,21 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
         .order('created_at', { ascending: false });
 
       if (ordErr || !orderRows) {
-        console.warn('[OpsStore] No se pudieron cargar pedidos desde Supabase:', ordErr?.message);
+        set({
+          isSyncing: false,
+          syncError: `No se pudieron cargar pedidos desde Supabase: ${ordErr?.message ?? 'Error de conexión'}`,
+        });
         return;
       }
 
-      const { data: payRows } = await supabase
+      const { data: payRows, error: payErr } = await supabase
         .from('order_payments')
         .select('*')
         .order('paid_at', { ascending: false });
+
+      if (payErr) {
+        console.warn('[OpsStore] Error cargando pagos:', payErr.message);
+      }
 
       const mappedOrders: OpsOrder[] = orderRows.map((row) => {
         const rawItems = Array.isArray(row.order_items)
@@ -375,7 +455,7 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
           customerName: String(row.customer_name_snapshot),
           customerPhone: String(row.customer_phone_snapshot),
           eventType: (row.event_type as EventType) ?? 'seasonal',
-          eventDate: String(row.event_date),
+          eventDate: String(row.event_date).slice(0, 10),
           eventTime: String(row.event_time).slice(0, 5),
           guestCount: row.guest_count !== null && row.guest_count !== undefined ? Number(row.guest_count) : undefined,
           hasCateringMobilization: Boolean(row.has_catering_mobilization),
@@ -408,9 +488,13 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
         notes: p.notes ? String(p.notes) : undefined,
       }));
 
-      // Preservar pedidos locales pendientes de sincronización si los hubiera
-      const existingLocal = get().orders.filter((o) => !isUuid(o.id));
-      const allOrders = [...mappedOrders, ...existingLocal];
+      // Preservar pedidos y pagos locales pendientes de sincronización si los hubiera
+      const existingLocalOrders = get().orders.filter((o) => !isUuid(o.id));
+      const localOrderIds = new Set(existingLocalOrders.map((o) => o.id));
+      const existingLocalPayments = get().payments.filter((p) => localOrderIds.has(p.orderId));
+
+      const allOrders = [...mappedOrders, ...existingLocalOrders];
+      const allPayments = [...mappedPayments, ...existingLocalPayments];
 
       const prevServedMap = new Map(get().kdsUnits.map((u) => [u.id, { isServed: u.isServed, servedAt: u.servedAt }]));
       const rebuiltKds = allOrders
@@ -421,10 +505,13 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
           return prev ? { ...u, isServed: prev.isServed, servedAt: prev.servedAt } : u;
         });
 
-      persistAll(allOrders, mappedPayments, rebuiltKds);
-      set({ orders: allOrders, payments: mappedPayments, kdsUnits: rebuiltKds });
+      persistAll(allOrders, allPayments, rebuiltKds);
+      set({ orders: allOrders, payments: allPayments, kdsUnits: rebuiltKds, isSyncing: false, syncError: null });
     } catch (err) {
-      console.warn('[OpsStore] Error sincronizando con Supabase:', err);
+      set({
+        isSyncing: false,
+        syncError: err instanceof Error ? err.message : 'Error sincronizando con Supabase',
+      });
     }
   },
 
@@ -433,21 +520,33 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     const target = state.orders.find((o) => o.id === orderId);
     if (!target) return;
 
+    // Si el pedido ya tiene algún abono registrado, pasa directo a 'confirmed' (Confirmado) y NO a 'approved' ("Sin Abono")
+    const nextStatus: OrderStatus =
+      target.paidAmount > 0 || target.paymentStatus !== 'unpaid' ? 'confirmed' : 'approved';
+
     const updatedOrders = state.orders.map((o) =>
-      o.id === orderId ? { ...o, status: 'approved' as OrderStatus, denialReason: undefined } : o,
+      o.id === orderId ? { ...o, status: nextStatus, denialReason: undefined } : o,
     );
 
     // Asegura bandejas en KDS si aún no existen para que cocina pueda planificar
     const hasUnits = state.kdsUnits.some((u) => u.orderId === orderId);
     const updatedKds = hasUnits
       ? state.kdsUnits
-      : [...state.kdsUnits, ...buildKdsUnitsForOrder({ ...target, status: 'approved' })];
+      : [...state.kdsUnits, ...buildKdsUnitsForOrder({ ...target, status: nextStatus })];
 
     persistAll(updatedOrders, state.payments, updatedKds);
     set({ orders: updatedOrders, kdsUnits: updatedKds });
 
     if (supabase && isUuid(orderId)) {
-      void supabase.from('orders').update({ status: 'approved', denial_reason: null }).eq('id', orderId);
+      void supabase
+        .from('orders')
+        .update({ status: nextStatus, denial_reason: null })
+        .eq('id', orderId)
+        .then(({ error }) => {
+          if (error) {
+            set({ syncError: `No se pudo aprobar el pedido en Supabase: ${error.message}` });
+          }
+        });
     }
   },
 
@@ -461,7 +560,15 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     set({ orders: updatedOrders, kdsUnits: updatedKds });
 
     if (supabase && isUuid(orderId)) {
-      void supabase.from('orders').update({ status: 'denied', denial_reason: reason }).eq('id', orderId);
+      void supabase
+        .from('orders')
+        .update({ status: 'denied', denial_reason: reason })
+        .eq('id', orderId)
+        .then(({ error }) => {
+          if (error) {
+            set({ syncError: `No se pudo denegar el pedido en Supabase: ${error.message}` });
+          }
+        });
     }
   },
 
@@ -474,7 +581,15 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     set({ orders: updatedOrders });
 
     if (supabase && isUuid(orderId)) {
-      void supabase.from('orders').update({ status: 'delivered', kitchen_status: 'ready' }).eq('id', orderId);
+      void supabase
+        .from('orders')
+        .update({ status: 'delivered', kitchen_status: 'ready' })
+        .eq('id', orderId)
+        .then(({ error }) => {
+          if (error) {
+            set({ syncError: `No se pudo marcar entregado en Supabase: ${error.message}` });
+          }
+        });
     }
   },
 
@@ -529,6 +644,25 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
 
     persistAll(updatedOrders, state.payments, updatedKds);
     set({ orders: updatedOrders, kdsUnits: updatedKds });
+
+    void insertOrderToSupabase(
+      newOrder,
+      (realId, realCode) => {
+        const cur = get();
+        const migratedOrders = cur.orders.map((o) =>
+          o.id === id ? { ...o, id: realId, orderCode: realCode } : o,
+        );
+        const migratedKds = cur.kdsUnits.map((u) =>
+          u.orderId === id ? { ...u, orderId: realId, orderCode: realCode } : u,
+        );
+        const migratedPayments = cur.payments.map((p) =>
+          p.orderId === id ? { ...p, orderId: realId } : p,
+        );
+        persistAll(migratedOrders, migratedPayments, migratedKds);
+        set({ orders: migratedOrders, payments: migratedPayments, kdsUnits: migratedKds });
+      },
+      (msg) => set({ syncError: msg }),
+    );
     return newOrder;
   },
 
@@ -587,6 +721,25 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
 
     persistAll(updatedOrders, state.payments, updatedKds);
     set({ orders: updatedOrders, kdsUnits: updatedKds });
+
+    void insertOrderToSupabase(
+      newOrder,
+      (realId, realCode) => {
+        const cur = get();
+        const migratedOrders = cur.orders.map((o) =>
+          o.id === id ? { ...o, id: realId, orderCode: realCode } : o,
+        );
+        const migratedKds = cur.kdsUnits.map((u) =>
+          u.orderId === id ? { ...u, orderId: realId, orderCode: realCode } : u,
+        );
+        const migratedPayments = cur.payments.map((p) =>
+          p.orderId === id ? { ...p, orderId: realId } : p,
+        );
+        persistAll(migratedOrders, migratedPayments, migratedKds);
+        set({ orders: migratedOrders, payments: migratedPayments, kdsUnits: migratedKds });
+      },
+      (msg) => set({ syncError: msg }),
+    );
     return newOrder;
   },
 
@@ -634,26 +787,48 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     set({ orders: updatedOrders, payments: updatedPayments, kdsUnits: updatedKds });
 
     if (supabase && isUuid(orderId)) {
-      void supabase
-        .from('order_payments')
-        .insert({
-          order_id: orderId,
-          amount: payload.amount,
-          payment_method: payload.method,
-          reference_number: payload.referenceNumber ?? null,
-          paid_at: payload.paidAt,
-          notes: payload.notes ?? null,
-        })
-        .then(() => get().syncFromSupabase());
-      void supabase
-        .from('orders')
-        .update({
-          paid_amount: paidSum,
-          balance_due: balance,
-          payment_status: paymentStatus,
-          status: nextStatus,
-        })
-        .eq('id', orderId);
+      void (async () => {
+        const { data: insertedPay, error: payErr } = await supabase
+          .from('order_payments')
+          .insert({
+            order_id: orderId,
+            amount: payload.amount,
+            payment_method: payload.method,
+            reference_number: payload.referenceNumber ?? null,
+            paid_at: payload.paidAt,
+            notes: payload.notes ?? null,
+          })
+          .select('id')
+          .single();
+
+        if (payErr) {
+          set({ syncError: `No se pudo guardar el abono en Supabase: ${payErr.message}` });
+          return;
+        }
+
+        if (insertedPay?.id) {
+          const cur = get();
+          const syncedPayments = cur.payments.map((p) =>
+            p.id === newPayment.id ? { ...p, id: String(insertedPay.id) } : p,
+          );
+          persistAll(cur.orders, syncedPayments, cur.kdsUnits);
+          set({ payments: syncedPayments });
+        }
+
+        const { error: ordErr } = await supabase
+          .from('orders')
+          .update({
+            paid_amount: paidSum,
+            balance_due: balance,
+            payment_status: paymentStatus,
+            status: nextStatus,
+          })
+          .eq('id', orderId);
+
+        if (ordErr) {
+          set({ syncError: `Abono guardado, pero no se pudo actualizar el estado del pedido: ${ordErr.message}` });
+        }
+      })();
     }
   },
 
@@ -773,24 +948,29 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     set({ orders: updatedOrders, kdsUnits: updatedKds });
 
     if (supabase && isUuid(orderId)) {
-      void supabase
-        .from('orders')
-        .update({
-          customer_name_snapshot: updatedOrder.customerName,
-          customer_phone_snapshot: updatedOrder.customerPhone,
-          event_type: updatedOrder.eventType,
-          event_date: updatedOrder.eventDate,
-          event_time: updatedOrder.eventTime,
-          guest_count: updatedOrder.guestCount ?? null,
-          has_catering_mobilization: updatedOrder.hasCateringMobilization,
-          event_location_notes: updatedOrder.locationNotes ?? null,
-          status: updatedOrder.status,
-          total_amount: updatedOrder.totalAmount,
-          balance_due: updatedOrder.balanceDue,
-          payment_status: updatedOrder.paymentStatus,
-          notes: updatedOrder.notes ?? null,
-        })
-        .eq('id', orderId);
+      void (async () => {
+        const { error } = await supabase
+          .from('orders')
+          .update({
+            customer_name_snapshot: updatedOrder.customerName,
+            customer_phone_snapshot: updatedOrder.customerPhone,
+            event_type: updatedOrder.eventType,
+            event_date: updatedOrder.eventDate,
+            event_time: updatedOrder.eventTime,
+            guest_count: updatedOrder.guestCount ?? null,
+            has_catering_mobilization: updatedOrder.hasCateringMobilization,
+            event_location_notes: updatedOrder.locationNotes ?? null,
+            status: updatedOrder.status,
+            total_amount: updatedOrder.totalAmount,
+            balance_due: updatedOrder.balanceDue,
+            payment_status: updatedOrder.paymentStatus,
+            notes: updatedOrder.notes ?? null,
+          })
+          .eq('id', orderId);
+        if (error) {
+          set({ syncError: `No se pudo guardar la edición en Supabase: ${error.message}` });
+        }
+      })();
     }
   },
 
@@ -814,7 +994,12 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
       void supabase
         .from('orders')
         .update({ status: 'cancelled', denial_reason: reason || 'Cancelado por administración' })
-        .eq('id', orderId);
+        .eq('id', orderId)
+        .then(({ error }) => {
+          if (error) {
+            set({ syncError: `No se pudo cancelar en Supabase: ${error.message}` });
+          }
+        });
     }
   },
 
@@ -827,12 +1012,23 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     set({ orders: updatedOrders, payments: updatedPayments, kdsUnits: updatedKds });
 
     if (supabase && isUuid(orderId)) {
-      void supabase.from('orders').delete().eq('id', orderId);
+      void supabase
+        .from('orders')
+        .delete()
+        .eq('id', orderId)
+        .then(({ error }) => {
+          if (error) {
+            set({
+              syncError: `No se pudo eliminar en Supabase (${error.message}). Asegúrate de haber ejecutado PUBLIC_ORDER_RPC.sql en Supabase.`,
+            });
+          }
+        });
     }
   },
 
   cleanSandboxData: () => {
     const state = get();
+    const testOrderIds = state.orders.filter((o) => o.isTestOrder && isUuid(o.id)).map((o) => o.id);
     const keptOrders = state.orders.filter((o) => !o.isTestOrder);
     const keptIds = new Set(keptOrders.map((o) => o.id));
     const keptPayments = state.payments.filter((p) => keptIds.has(p.orderId));
@@ -841,6 +1037,18 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
 
     persistAll(keptOrders, keptPayments, keptKds);
     set({ orders: keptOrders, payments: keptPayments, kdsUnits: keptKds });
+
+    if (supabase && testOrderIds.length > 0) {
+      void supabase
+        .from('orders')
+        .delete()
+        .in('id', testOrderIds)
+        .then(({ error }) => {
+          if (error) {
+            set({ syncError: `No se pudieron borrar pruebas en Supabase: ${error.message}` });
+          }
+        });
+    }
     return { ordersDeleted };
   },
 }));

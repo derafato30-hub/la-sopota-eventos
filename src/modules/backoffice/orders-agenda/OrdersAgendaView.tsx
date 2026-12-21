@@ -14,6 +14,7 @@ import {
   Eye,
   Pencil,
   Filter,
+  RefreshCw,
 } from 'lucide-react';
 import { formatLempiras } from '@/lib/pricing';
 import type { EventType, OrderStatus, PaymentStatus } from '@/types/domain';
@@ -50,7 +51,17 @@ const MONTH_NAMES = [
 
 export function OrdersAgendaView() {
   const { user } = useAuth();
-  const { orders, approveOrder, denyOrder, cleanSandboxData, deleteOrder } = useOpsStore();
+  const {
+    orders,
+    syncError,
+    isSyncing,
+    clearSyncError,
+    syncFromSupabase,
+    approveOrder,
+    denyOrder,
+    cleanSandboxData,
+    deleteOrder,
+  } = useOpsStore();
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [openInEditMode, setOpenInEditMode] = useState(false);
@@ -152,6 +163,16 @@ export function OrdersAgendaView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void syncFromSupabase()}
+            disabled={isSyncing}
+            className="rounded-xl border border-white/15 bg-[#1E1C19] hover:border-[#D4AF37]/50 text-[#F7F5F0] px-3 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition"
+            title="Actualizar pedidos desde la nube"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-[#D4AF37] ${isSyncing ? 'animate-spin' : ''}`} />
+            {isSyncing ? 'Sincronizando...' : 'Sincronizar'}
+          </button>
           {(user?.isSandboxAccount || orders.some((o) => o.isTestOrder)) && (
             <button
               type="button"
@@ -174,6 +195,30 @@ export function OrdersAgendaView() {
           </Can>
         </div>
       </div>
+
+      {syncError && (
+        <div className="rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 text-xs text-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span>
+            <strong>Error de sincronización:</strong> {syncError}
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void syncFromSupabase()}
+              className="rounded-lg bg-red-500/30 hover:bg-red-500/45 px-2.5 py-1 font-semibold cursor-pointer"
+            >
+              Reintentar
+            </button>
+            <button
+              type="button"
+              onClick={clearSyncError}
+              className="rounded-lg border border-red-400/30 px-2.5 py-1 hover:bg-red-500/20 cursor-pointer"
+            >
+              Cerrar
+            </button>
+          </div>
+        </div>
+      )}
 
       {cleanNotice && (
         <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
