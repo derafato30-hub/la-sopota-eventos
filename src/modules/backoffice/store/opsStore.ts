@@ -861,16 +861,33 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     set({ orders: updatedOrders, payments: updatedPayments });
 
     if (supabase && isUuid(paymentId)) {
-      void supabase
-        .from('order_payments')
-        .update({ is_voided: true, void_reason: reason.trim(), voided_at: new Date().toISOString() })
-        .eq('id', paymentId);
-      if (isUuid(order.id)) {
-        void supabase
-          .from('orders')
-          .update({ paid_amount: paidSum, balance_due: balance, payment_status: paymentStatus })
-          .eq('id', order.id);
-      }
+      void (async () => {
+        const { error: payErr } = await supabase
+          .from('order_payments')
+          .update({ is_voided: true, void_reason: reason.trim(), voided_at: new Date().toISOString() })
+          .eq('id', paymentId);
+
+        if (payErr) {
+          const { error: rpcErr } = await supabase.rpc('void_order_payment', {
+            p_payment_id: paymentId,
+            p_reason: reason.trim(),
+          });
+          if (rpcErr) {
+            set({ syncError: `No se pudo anular el pago en Supabase: ${payErr.message}` });
+            return;
+          }
+        }
+
+        if (isUuid(order.id)) {
+          const { error: ordErr } = await supabase
+            .from('orders')
+            .update({ paid_amount: paidSum, balance_due: balance, payment_status: paymentStatus })
+            .eq('id', order.id);
+          if (ordErr) {
+            set({ syncError: `Pago anulado, pero no se pudo actualizar el saldo en Supabase: ${ordErr.message}` });
+          }
+        }
+      })();
     }
   },
 

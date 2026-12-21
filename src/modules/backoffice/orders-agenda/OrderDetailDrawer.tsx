@@ -38,6 +38,8 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
   const { user } = useAuth();
   const {
     payments,
+    syncError,
+    clearSyncError,
     approveOrder,
     denyOrder,
     markOrderDelivered,
@@ -250,6 +252,19 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
             </button>
           </div>
         </div>
+
+        {syncError && (
+          <div className="mx-5 mt-3 rounded-xl border border-red-500/40 bg-red-500/15 px-3.5 py-2.5 text-xs text-red-200 flex items-center justify-between gap-2">
+            <span>{syncError}</span>
+            <button
+              type="button"
+              onClick={clearSyncError}
+              className="rounded-lg border border-red-400/30 px-2 py-0.5 hover:bg-red-500/20 cursor-pointer shrink-0"
+            >
+              Cerrar
+            </button>
+          </div>
+        )}
 
         {/* Modal de Confirmación para Cancelar Pedido */}
         {showCancelModal && (
@@ -808,12 +823,12 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
                           <button
                             type="button"
                             onClick={() => {
-                              if (!voidReason.trim()) return;
-                              voidPayment(p.id, voidReason);
+                              const finalReason = voidReason.trim() || 'Anulado por error de registro';
+                              voidPayment(p.id, finalReason);
                               setVoidingId(null);
                               setVoidReason('');
                             }}
-                            className="rounded-lg bg-red-500 text-white font-bold px-3 py-1.5 text-xs cursor-pointer"
+                            className="rounded-lg bg-red-500 hover:bg-red-400 text-white font-bold px-3 py-1.5 text-xs cursor-pointer"
                           >
                             Confirmar
                           </button>
