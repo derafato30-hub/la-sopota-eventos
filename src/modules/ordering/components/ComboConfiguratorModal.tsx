@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { X, Check, Sparkles, Plus, Minus } from 'lucide-react';
 import { CHRISTMAS_SIDE_OPTIONS, type CatalogProductItem } from '@/data/fullCatalogData';
+import { useDynamicCatalogStore } from '@/lib/dynamicCatalogStore';
 import { calculateComboPricing, formatLempiras } from '@/lib/pricing';
 import type { ComboOption } from '@/types/domain';
 
@@ -25,10 +26,37 @@ export function ComboConfiguratorModal({
   const pax = combo.servingsPax ?? 5;
   const multiplier = pax / 5;
 
+  const navRule = useDynamicCatalogStore((s) => s.rulesByMenu['navidad-2026']);
+  const sidesMode = navRule?.comboSidesMode ?? 'flexible_total';
+  const sidesLimit = navRule?.comboSidesLimit ?? 3;
+
   const [quantity, setQuantity] = useState(1);
   const [arroz, setArroz] = useState<ComboOption>(CHRISTMAS_SIDE_OPTIONS.arroz[0]);
   const [ensalada, setEnsalada] = useState<ComboOption>(CHRISTMAS_SIDE_OPTIONS.ensalada_fresca[0]);
   const [papaVeg, setPapaVeg] = useState<ComboOption>(CHRISTMAS_SIDE_OPTIONS.papa_vegetal[0]);
+
+  const allSideOptions = useMemo(
+    () => [
+      ...CHRISTMAS_SIDE_OPTIONS.arroz,
+      ...CHRISTMAS_SIDE_OPTIONS.ensalada_fresca,
+      ...CHRISTMAS_SIDE_OPTIONS.papa_vegetal,
+    ],
+    [],
+  );
+
+  // Modo flexible: permite cualquier combinación (ej. 1 Arroz + 1 Puré + 1 Vegetales, o 2 Purés + 1 Vegetal)
+  const [sideCounts, setSideCounts] = useState<Record<string, number>>(() => {
+    const defaults = [
+      CHRISTMAS_SIDE_OPTIONS.arroz[0],
+      CHRISTMAS_SIDE_OPTIONS.ensalada_fresca[0],
+      CHRISTMAS_SIDE_OPTIONS.papa_vegetal[0],
+    ];
+    const init: Record<string, number> = {};
+    for (let i = 0; i < Math.min(sidesLimit, defaults.length); i++) {
+      init[defaults[i].optionKey] = 1;
+    }
+    return init;
+  });
 
   // Estado para proteínas elegibles (El Buen Gusto: 1 bandeja; Banquete 15 / Fiesta 20: 2 bandejas mezclables)
   const [proteinCounts, setProteinCounts] = useState<Record<string, number>>(() => {
@@ -37,7 +65,38 @@ export function ComboConfiguratorModal({
     return { [first.key]: combo.proteinConfig.requiredCount };
   });
 
-  const selectedSides = [arroz, ensalada, papaVeg];
+  const selectedSides = useMemo<ComboOption[]>(() => {
+    if (sidesMode === 'strict_by_group') {
+      return [arroz, ensalada, papaVeg];
+    }
+    const list: ComboOption[] = [];
+    for (const opt of allSideOptions) {
+      const count = sideCounts[opt.optionKey] ?? 0;
+      for (let i = 0; i < count; i++) {
+        list.push(opt);
+      }
+    }
+    return list;
+  }, [sidesMode, arroz, ensalada, papaVeg, allSideOptions, sideCounts]);
+
+  const totalFlexibleSides = selectedSides.length;
+  const sidesValid = sidesMode === 'strict_by_group' || totalFlexibleSides === sidesLimit;
+
+  const adjustSideCount = (optionKey: string, delta: number) => {
+    setSideCounts((prev) => {
+      const currentTotal = Object.values(prev).reduce((s, n) => s + n, 0);
+      const currentVal = prev[optionKey] ?? 0;
+      if (delta > 0 && currentTotal >= sidesLimit) return prev;
+      const nextVal = Math.max(0, currentVal + delta);
+      if (nextVal === 0) {
+        const copy = { ...prev };
+        delete copy[optionKey];
+        return copy;
+      }
+      return { ...prev, [optionKey]: nextVal };
+    });
+  };
+
   const pricing = calculateComboPricing({
     basePrice: combo.price,
     servingsPax: pax,
@@ -58,7 +117,7 @@ export function ComboConfiguratorModal({
   };
 
   const handleConfirm = () => {
-    if (!proteinsValid) return;
+    if (!proteinsValid || !sidesValid) return;
     const selectedProteins = (combo.proteinConfig?.options ?? [])
       .map((opt) => ({ key: opt.key, name: opt.name, count: proteinCounts[opt.key] ?? 0 }))
       .filter((p) => p.count > 0);
@@ -125,6 +184,63 @@ export function ComboConfiguratorModal({
                 {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
               </span>
             </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const renderFlexibleGroup = (title: string, options: ComboOption[]) => (
+    <div className="space-y-2">
+      <h4 className="text-xs uppercase tracking-[0.18em] text-[#D4AF37] font-semibold">
+        {title}
+      </h4>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {options.map((opt) => {
+          const count = sideCounts[opt.optionKey] ?? 0;
+          const exactExtra = opt.isPremium ? opt.surchargePer5Pax * multiplier : 0;
+          const canAdd = totalFlexibleSides < sidesLimit;
+          return (
+            <div
+              key={opt.optionKey}
+              className={`rounded-xl border px-3.5 py-2.5 transition flex items-center justify-between gap-2 ${
+                count > 0
+                  ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#F7F5F0]'
+                  : 'border-white/10 bg-[#141311] text-[#F7F5F0]/80'
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-medium leading-snug">{opt.name}</p>
+                {opt.isPremium ? (
+                  <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full tabular-nums">
+                    <Sparkles className="w-3 h-3" />+{formatLempiras(exactExtra)} Premium
+                  </span>
+                ) : (
+                  <span className="inline-block mt-0.5 text-[11px] text-emerald-400/90">Incluido</span>
+                )}
+              </div>
+              <div className="inline-flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => adjustSideCount(opt.optionKey, -1)}
+                  disabled={count === 0}
+                  className="w-7 h-7 rounded-lg border border-white/15 bg-[#1E1C19] flex items-center justify-center text-[#A69F92] hover:text-white disabled:opacity-30 cursor-pointer"
+                  aria-label={`Quitar ${opt.name}`}
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span className="w-5 text-center text-xs font-bold tabular-nums">{count}</span>
+                <button
+                  type="button"
+                  onClick={() => adjustSideCount(opt.optionKey, 1)}
+                  disabled={!canAdd}
+                  className="w-7 h-7 rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/15 flex items-center justify-center text-[#D4AF37] hover:bg-[#D4AF37]/25 disabled:opacity-30 cursor-pointer"
+                  aria-label={`Agregar ${opt.name}`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
           );
         })}
       </div>
@@ -234,20 +350,64 @@ export function ComboConfiguratorModal({
             </div>
           )}
 
-          {renderSideSection(1 + stepOffset, 'Elige tu Arroz', CHRISTMAS_SIDE_OPTIONS.arroz, arroz, setArroz)}
-          {renderSideSection(
-            2 + stepOffset,
-            'Elige tu Ensalada Fresca',
-            CHRISTMAS_SIDE_OPTIONS.ensalada_fresca,
-            ensalada,
-            setEnsalada,
-          )}
-          {renderSideSection(
-            3 + stepOffset,
-            'Elige tu Ensalada de Papa, Puré o Vegetales',
-            CHRISTMAS_SIDE_OPTIONS.papa_vegetal,
-            papaVeg,
-            setPapaVeg,
+          {sidesMode === 'strict_by_group' ? (
+            <>
+              {renderSideSection(1 + stepOffset, 'Elige tu Arroz', CHRISTMAS_SIDE_OPTIONS.arroz, arroz, setArroz)}
+              {renderSideSection(
+                2 + stepOffset,
+                'Elige tu Ensalada Fresca',
+                CHRISTMAS_SIDE_OPTIONS.ensalada_fresca,
+                ensalada,
+                setEnsalada,
+              )}
+              {renderSideSection(
+                3 + stepOffset,
+                'Elige tu Ensalada de Papa, Puré o Vegetales',
+                CHRISTMAS_SIDE_OPTIONS.papa_vegetal,
+                papaVeg,
+                setPapaVeg,
+              )}
+            </>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-3.5 py-2.5">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#F7F5F0]">
+                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] text-xs mr-2">
+                      {1 + stepOffset}
+                    </span>
+                    Elige tus {sidesLimit} Guarniciones (combinación libre)
+                  </h3>
+                  <p className="text-[11px] text-[#A69F92] mt-0.5">
+                    Usa + y − para combinar como prefieras (ej. Arroz + Puré + Vegetales).
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`text-xs font-bold px-2.5 py-1 rounded-full tabular-nums ${
+                      sidesValid
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-amber-500/20 text-amber-300'
+                    }`}
+                  >
+                    {totalFlexibleSides} / {sidesLimit} elegidas
+                  </span>
+                  {totalFlexibleSides > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSideCounts({})}
+                      className="text-[11px] text-[#A69F92] hover:text-white underline cursor-pointer"
+                    >
+                      Limpiar
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {renderFlexibleGroup('Arroces', CHRISTMAS_SIDE_OPTIONS.arroz)}
+              {renderFlexibleGroup('Ensaladas Frescas', CHRISTMAS_SIDE_OPTIONS.ensalada_fresca)}
+              {renderFlexibleGroup('Papas, Purés y Vegetales', CHRISTMAS_SIDE_OPTIONS.papa_vegetal)}
+            </div>
           )}
         </div>
 
@@ -288,10 +448,12 @@ export function ComboConfiguratorModal({
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={!proteinsValid}
+            disabled={!proteinsValid || !sidesValid}
             className="rounded-xl bg-[#D4AF37] hover:bg-[#E7C967] disabled:opacity-50 text-[#141311] font-bold px-6 py-3.5 text-sm transition cursor-pointer"
           >
-            Agregar Combo al Pedido
+            {sidesValid
+              ? 'Agregar Combo al Pedido'
+              : `Elige ${sidesLimit - totalFlexibleSides} guarnición(es) más`}
           </button>
         </div>
       </div>

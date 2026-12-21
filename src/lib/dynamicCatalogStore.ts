@@ -209,13 +209,19 @@ async function pushSalesRuleToSupabase(
       .maybeSingle();
     if (!menuRow?.id) return null;
 
+    const extraConfig: Record<string, unknown> = {};
+    if (rule.comboSidesMode) extraConfig.comboSidesMode = rule.comboSidesMode;
+    if (rule.comboSidesLimit !== undefined) extraConfig.comboSidesLimit = rule.comboSidesLimit;
+
     const { error } = await supabase
       .from('menu_sales_rules')
       .update({
-        min_units: rule.minQuantityUnit === 'unidades' || rule.minQuantityUnit === 'platos' ? rule.minQuantity : null,
-        min_guests: rule.minQuantityUnit === 'invitados' ? rule.minQuantity : null,
-        onsite_service_threshold: rule.onsiteThresholdQty ?? null,
-        mobilization_notice: rule.onsiteMobilizationNotice ?? null,
+        min_quantity: rule.minQuantity,
+        onsite_threshold_qty: rule.onsiteThresholdQty ?? null,
+        onsite_mobilization_notice: rule.onsiteMobilizationNotice ?? null,
+        short_notice_days: rule.shortNoticeDays,
+        combo_20_tray_label: rule.combo20TrayLabel,
+        extra_config: extraConfig,
       })
       .eq('menu_id', menuRow.id);
 
@@ -327,24 +333,37 @@ export const useDynamicCatalogStore = create<DynamicCatalogState>()(
             for (const r of ruleRows) {
               const slug = slugById.get(r.menu_id as string);
               if (!slug || !nextRules[slug]) continue;
-              const dbMin =
-                nextRules[slug].minQuantityUnit === 'invitados'
-                  ? r.min_guests
-                  : r.min_units;
+              const extra = (r.extra_config ?? {}) as Record<string, unknown>;
               nextRules[slug] = {
                 ...nextRules[slug],
                 minQuantity:
-                  dbMin !== null && dbMin !== undefined
-                    ? Number(dbMin)
+                  r.min_quantity !== null && r.min_quantity !== undefined
+                    ? Number(r.min_quantity)
                     : nextRules[slug].minQuantity,
                 onsiteThresholdQty:
-                  r.onsite_service_threshold !== null && r.onsite_service_threshold !== undefined
-                    ? Number(r.onsite_service_threshold)
+                  r.onsite_threshold_qty !== null && r.onsite_threshold_qty !== undefined
+                    ? Number(r.onsite_threshold_qty)
                     : nextRules[slug].onsiteThresholdQty,
                 onsiteMobilizationNotice:
-                  r.mobilization_notice
-                    ? fixMojibake(r.mobilization_notice as string)
+                  r.onsite_mobilization_notice
+                    ? fixMojibake(r.onsite_mobilization_notice as string)
                     : nextRules[slug].onsiteMobilizationNotice,
+                shortNoticeDays:
+                  r.short_notice_days !== null && r.short_notice_days !== undefined
+                    ? Number(r.short_notice_days)
+                    : nextRules[slug].shortNoticeDays,
+                combo20TrayLabel:
+                  r.combo_20_tray_label
+                    ? fixMojibake(r.combo_20_tray_label as string)
+                    : nextRules[slug].combo20TrayLabel,
+                comboSidesMode:
+                  extra.comboSidesMode === 'strict_by_group' || extra.comboSidesMode === 'flexible_total'
+                    ? extra.comboSidesMode
+                    : nextRules[slug].comboSidesMode,
+                comboSidesLimit:
+                  typeof extra.comboSidesLimit === 'number'
+                    ? extra.comboSidesLimit
+                    : nextRules[slug].comboSidesLimit,
               };
             }
             set({ rulesByMenu: nextRules });

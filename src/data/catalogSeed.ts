@@ -39,6 +39,8 @@ export const DEFAULT_SALES_RULES: Record<string, MenuSalesRules> = {
     shortNoticeMessage: 'Pedido con menos de 3 días de antelación: quedará sujeto a confirmación de disponibilidad.',
     enableBoquitasUpsell: true,
     combo20TrayLabel: '1 bandeja de 20 personas / 2 bandejas de 10 personas',
+    comboSidesMode: 'flexible_total',
+    comboSidesLimit: 3,
   },
   corporativos: {
     menuSlug: 'corporativos',
@@ -52,6 +54,8 @@ export const DEFAULT_SALES_RULES: Record<string, MenuSalesRules> = {
     shortNoticeMessage: 'Evento con menos de 3 días de antelación: sujeto a confirmación de cupo en agenda.',
     enableBoquitasUpsell: true,
     combo20TrayLabel: '1 bandeja de 20 personas / 2 bandejas de 10 personas',
+    comboSidesMode: 'flexible_total',
+    comboSidesLimit: 3,
   },
   'eventos-casuales': {
     menuSlug: 'eventos-casuales',
@@ -65,6 +69,8 @@ export const DEFAULT_SALES_RULES: Record<string, MenuSalesRules> = {
     shortNoticeMessage: 'Evento con menos de 3 días de antelación: sujeto a confirmación de disponibilidad.',
     enableBoquitasUpsell: true,
     combo20TrayLabel: '1 bandeja de 20 personas / 2 bandejas de 10 personas',
+    comboSidesMode: 'flexible_total',
+    comboSidesLimit: 3,
   },
   'boquitas-navidenas': {
     menuSlug: 'boquitas-navidenas',

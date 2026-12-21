@@ -297,18 +297,62 @@ export function CatalogAdminView() {
                 )}
 
                 {menu.slug === 'navidad-2026' && (
-                  <div className="pt-2 border-t border-white/10">
-                    <label className="block text-[11px] text-[#A69F92] mb-1">
-                      Etiqueta de Empaque KDS — Combo 20 Personas
-                    </label>
-                    <input
-                      type="text"
-                      value={rule.combo20TrayLabel}
-                      onChange={(e) =>
-                        updateSalesRule(menu.slug, { combo20TrayLabel: e.target.value })
-                      }
-                      className="w-full rounded-xl bg-[#141311] border border-white/15 px-3 py-2 text-xs"
-                    />
+                  <div className="space-y-3 pt-2 border-t border-white/10">
+                    <div>
+                      <label className="block text-[11px] text-[#A69F92] mb-1">
+                        Modo de Guarniciones en Combos
+                      </label>
+                      <select
+                        value={rule.comboSidesMode ?? 'flexible_total'}
+                        onChange={(e) =>
+                          updateSalesRule(menu.slug, {
+                            comboSidesMode: e.target.value as 'strict_by_group' | 'flexible_total',
+                          })
+                        }
+                        className="w-full rounded-xl bg-[#141311] border border-[#D4AF37]/40 px-3 py-2 text-xs text-[#F7F5F0]"
+                      >
+                        <option value="flexible_total">
+                          Flexible — Cualquier combinación (ej. 1 Puré + Vegetales)
+                        </option>
+                        <option value="strict_by_group">
+                          Estricto — 1 Arroz + 1 Ensalada + 1 Papa/Vegetal
+                        </option>
+                      </select>
+                    </div>
+
+                    {(rule.comboSidesMode ?? 'flexible_total') === 'flexible_total' && (
+                      <div>
+                        <label className="block text-[11px] text-[#A69F92] mb-1">
+                          Total de Guarniciones incluidas por Combo
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={6}
+                          value={rule.comboSidesLimit ?? 3}
+                          onChange={(e) =>
+                            updateSalesRule(menu.slug, {
+                              comboSidesLimit: Math.max(1, Math.min(6, Number(e.target.value) || 3)),
+                            })
+                          }
+                          className="w-full rounded-xl bg-[#141311] border border-white/15 px-3 py-2 text-sm font-bold text-[#D4AF37] tabular-nums"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-[11px] text-[#A69F92] mb-1">
+                        Etiqueta de Empaque KDS — Combo 20 Personas
+                      </label>
+                      <input
+                        type="text"
+                        value={rule.combo20TrayLabel}
+                        onChange={(e) =>
+                          updateSalesRule(menu.slug, { combo20TrayLabel: e.target.value })
+                        }
+                        className="w-full rounded-xl bg-[#141311] border border-white/15 px-3 py-2 text-xs"
+                      />
+                    </div>
                   </div>
                 )}
 

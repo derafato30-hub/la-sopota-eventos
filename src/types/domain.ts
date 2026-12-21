@@ -68,6 +68,8 @@ export interface MenuSalesRules {
   shortNoticeMessage: string;
   enableBoquitasUpsell: boolean;
   combo20TrayLabel: string;
+  comboSidesMode?: 'strict_by_group' | 'flexible_total';
+  comboSidesLimit?: number;
 }
 
 export interface ComboOption {

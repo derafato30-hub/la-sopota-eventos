@@ -25,6 +25,7 @@ export function ChristmasMenuView() {
 
   const addItem = useCartStore((s) => s.addItem);
   const rulesByMenu = useDynamicCatalogStore((s) => s.rulesByMenu);
+  const navRules = rulesByMenu['navidad-2026'];
   const liveCombos = useOverlayCatalogItems(CHRISTMAS_COMBOS);
   const livePersonalTrays = useOverlayCatalogItems(CHRISTMAS_PERSONAL_TRAYS);
   const liveMeats = useOverlayCatalogItems(ARMA_TU_CENA_MEATS);
@@ -75,8 +76,19 @@ export function ChristmasMenuView() {
       {subTab === 'combos' && (
         <div className="space-y-6">
           <div className="rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-4 py-3 text-xs sm:text-sm text-[#F7F5F0]/90">
-            <strong className="text-[#D4AF37]">Regla de selección:</strong> Todos los combos incluyen{' '}
-            <strong>1 Arroz + 1 Ensalada Fresca + 1 Ensalada de Papa, Puré o Vegetales</strong> y panecillos.
+            <strong className="text-[#D4AF37]">Regla de selección:</strong>{' '}
+            {(navRules?.comboSidesMode ?? 'flexible_total') === 'flexible_total' ? (
+              <>
+                Todos los combos incluyen{' '}
+                <strong>{navRules?.comboSidesLimit ?? 3} guarniciones combinables a tu gusto</strong>{' '}
+                (por ejemplo: 1 Arroz + 1 Puré + 1 Vegetales, o tu combinación favorita) y panecillos.
+              </>
+            ) : (
+              <>
+                Todos los combos incluyen{' '}
+                <strong>1 Arroz + 1 Ensalada Fresca + 1 Ensalada de Papa, Puré o Vegetales</strong> y panecillos.
+              </>
+            )}
             <span className="block text-xs text-[#A69F92] mt-0.5">
               *Guarniciones Premium (Arroz Navideño, Ensalada Waldorf o Papas Gratinadas): +L. 50 por cada 5 personas.
             </span>
