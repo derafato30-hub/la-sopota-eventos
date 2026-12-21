@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { explodeChristmasComboToKdsUnits } from '@/lib/kitchen-batching';
 import { roundMoney } from '@/lib/pricing';
+import { supabase } from '@/lib/supabase';
 import type {
   EventType,
   KdsProductionUnit,
@@ -215,11 +216,59 @@ function persistAll(orders: OpsOrder[], payments: OpsPayment[], kdsUnits: KdsPro
   }
 }
 
+function isUuid(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
+
+function parseOrderItemRow(row: Record<string, unknown>, idx: number): CartItem {
+  const rawNotes = typeof row.notes === 'string' ? row.notes : '';
+  if (rawNotes.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawNotes) as Partial<CartItem>;
+      if (parsed && parsed.name && parsed.lineTotal !== undefined) {
+        return {
+          id: String(row.id ?? parsed.id ?? `item-${idx}`),
+          sku: String(parsed.sku ?? `SKU-${idx}`),
+          menuSlug: String(parsed.menuSlug ?? 'navidad-2026'),
+          eventType: parsed.eventType ?? 'seasonal',
+          categoryKind: parsed.categoryKind ?? 'christmas_alacarte',
+          name: String(parsed.name),
+          subtitle: parsed.subtitle,
+          details: Array.isArray(parsed.details) ? parsed.details : [],
+          quantity: Number(parsed.quantity ?? row.quantity ?? 1),
+          unitPrice: Number(parsed.unitPrice ?? row.unit_price ?? 0),
+          surchargePerUnit: Number(parsed.surchargePerUnit ?? row.surcharge_total ?? 0),
+          servingsPax: parsed.servingsPax ?? (row.servings_pax ? Number(row.servings_pax) : undefined),
+          lineTotal: Number(parsed.lineTotal ?? row.line_total ?? 0),
+          meta: parsed.meta,
+        };
+      }
+    } catch {
+      // fallback a columnas
+    }
+  }
+  return {
+    id: String(row.id ?? `item-${idx}`),
+    sku: `SKU-${idx}`,
+    menuSlug: 'navidad-2026',
+    eventType: 'seasonal',
+    categoryKind: (row.item_kind as CartItem['categoryKind']) ?? 'christmas_alacarte',
+    name: String(row.item_name_snapshot ?? 'Platillo'),
+    details: [],
+    quantity: Number(row.quantity ?? 1),
+    unitPrice: Number(row.unit_price ?? 0),
+    surchargePerUnit: Number(row.surcharge_total ?? 0),
+    servingsPax: row.servings_pax ? Number(row.servings_pax) : undefined,
+    lineTotal: Number(row.line_total ?? 0),
+  };
+}
+
 interface OpsStoreState {
   orders: OpsOrder[];
   payments: OpsPayment[];
   kdsUnits: KdsProductionUnit[];
   syncFromStorage: () => void;
+  syncFromSupabase: () => Promise<void>;
   approveOrder: (orderId: string) => void;
   denyOrder: (orderId: string, reason: string) => void;
   markOrderDelivered: (orderId: string) => void;
@@ -295,6 +344,90 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     set(fresh);
   },
 
+  syncFromSupabase: async () => {
+    if (!supabase) return;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData.session) return;
+
+      const { data: orderRows, error: ordErr } = await supabase
+        .from('orders')
+        .select('*, order_items(*)')
+        .order('created_at', { ascending: false });
+
+      if (ordErr || !orderRows) {
+        console.warn('[OpsStore] No se pudieron cargar pedidos desde Supabase:', ordErr?.message);
+        return;
+      }
+
+      const { data: payRows } = await supabase
+        .from('order_payments')
+        .select('*')
+        .order('paid_at', { ascending: false });
+
+      const mappedOrders: OpsOrder[] = orderRows.map((row) => {
+        const rawItems = Array.isArray(row.order_items)
+          ? (row.order_items as Record<string, unknown>[])
+          : [];
+        return {
+          id: String(row.id),
+          orderCode: String(row.order_code),
+          customerName: String(row.customer_name_snapshot),
+          customerPhone: String(row.customer_phone_snapshot),
+          eventType: (row.event_type as EventType) ?? 'seasonal',
+          eventDate: String(row.event_date),
+          eventTime: String(row.event_time).slice(0, 5),
+          guestCount: row.guest_count !== null && row.guest_count !== undefined ? Number(row.guest_count) : undefined,
+          hasCateringMobilization: Boolean(row.has_catering_mobilization),
+          locationNotes: row.event_location_notes ? String(row.event_location_notes) : undefined,
+          status: (row.status as OrderStatus) ?? 'pending_review',
+          denialReason: row.denial_reason ? String(row.denial_reason) : undefined,
+          isShortNotice: Boolean(row.is_short_notice),
+          totalAmount: Number(row.total_amount ?? 0),
+          paidAmount: Number(row.paid_amount ?? 0),
+          balanceDue: Number(row.balance_due ?? row.total_amount ?? 0),
+          paymentStatus: (row.payment_status as PaymentStatus) ?? 'unpaid',
+          kitchenStatus: (row.kitchen_status as OpsOrder['kitchenStatus']) ?? 'pending',
+          notes: row.notes ? String(row.notes) : undefined,
+          items: rawItems.map((it, idx) => parseOrderItemRow(it, idx)),
+          isTestOrder: Boolean(row.is_test_order),
+          createdAt: String(row.created_at ?? new Date().toISOString()),
+        };
+      });
+
+      const mappedPayments: OpsPayment[] = (payRows ?? []).map((p) => ({
+        id: String(p.id),
+        orderId: String(p.order_id),
+        amount: Number(p.amount ?? 0),
+        method: (p.payment_method as PaymentMethod) ?? 'efectivo',
+        referenceNumber: p.reference_number ? String(p.reference_number) : undefined,
+        paidAt: String(p.paid_at ?? new Date().toISOString()),
+        recordedByName: 'Administración',
+        isVoided: Boolean(p.is_voided),
+        voidReason: p.void_reason ? String(p.void_reason) : undefined,
+        notes: p.notes ? String(p.notes) : undefined,
+      }));
+
+      // Preservar pedidos locales pendientes de sincronización si los hubiera
+      const existingLocal = get().orders.filter((o) => !isUuid(o.id));
+      const allOrders = [...mappedOrders, ...existingLocal];
+
+      const prevServedMap = new Map(get().kdsUnits.map((u) => [u.id, { isServed: u.isServed, servedAt: u.servedAt }]));
+      const rebuiltKds = allOrders
+        .filter((o) => o.status === 'approved' || o.status === 'confirmed' || o.status === 'in_preparation' || o.status === 'ready')
+        .flatMap((o) => buildKdsUnitsForOrder(o))
+        .map((u) => {
+          const prev = prevServedMap.get(u.id);
+          return prev ? { ...u, isServed: prev.isServed, servedAt: prev.servedAt } : u;
+        });
+
+      persistAll(allOrders, mappedPayments, rebuiltKds);
+      set({ orders: allOrders, payments: mappedPayments, kdsUnits: rebuiltKds });
+    } catch (err) {
+      console.warn('[OpsStore] Error sincronizando con Supabase:', err);
+    }
+  },
+
   approveOrder: (orderId) => {
     const state = get();
     const target = state.orders.find((o) => o.id === orderId);
@@ -312,6 +445,10 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
 
     persistAll(updatedOrders, state.payments, updatedKds);
     set({ orders: updatedOrders, kdsUnits: updatedKds });
+
+    if (supabase && isUuid(orderId)) {
+      void supabase.from('orders').update({ status: 'approved', denial_reason: null }).eq('id', orderId);
+    }
   },
 
   denyOrder: (orderId, reason) => {
@@ -322,6 +459,10 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     const updatedKds = state.kdsUnits.filter((u) => u.orderId !== orderId);
     persistAll(updatedOrders, state.payments, updatedKds);
     set({ orders: updatedOrders, kdsUnits: updatedKds });
+
+    if (supabase && isUuid(orderId)) {
+      void supabase.from('orders').update({ status: 'denied', denial_reason: reason }).eq('id', orderId);
+    }
   },
 
   markOrderDelivered: (orderId) => {
@@ -331,6 +472,10 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     );
     persistAll(updatedOrders, state.payments, state.kdsUnits);
     set({ orders: updatedOrders });
+
+    if (supabase && isUuid(orderId)) {
+      void supabase.from('orders').update({ status: 'delivered', kitchen_status: 'ready' }).eq('id', orderId);
+    }
   },
 
   createManualOrder: (payload) => {
@@ -487,6 +632,29 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
 
     persistAll(updatedOrders, updatedPayments, updatedKds);
     set({ orders: updatedOrders, payments: updatedPayments, kdsUnits: updatedKds });
+
+    if (supabase && isUuid(orderId)) {
+      void supabase
+        .from('order_payments')
+        .insert({
+          order_id: orderId,
+          amount: payload.amount,
+          payment_method: payload.method,
+          reference_number: payload.referenceNumber ?? null,
+          paid_at: payload.paidAt,
+          notes: payload.notes ?? null,
+        })
+        .then(() => get().syncFromSupabase());
+      void supabase
+        .from('orders')
+        .update({
+          paid_amount: paidSum,
+          balance_due: balance,
+          payment_status: paymentStatus,
+          status: nextStatus,
+        })
+        .eq('id', orderId);
+    }
   },
 
   voidPayment: (paymentId, reason) => {
@@ -516,6 +684,19 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
 
     persistAll(updatedOrders, updatedPayments, state.kdsUnits);
     set({ orders: updatedOrders, payments: updatedPayments });
+
+    if (supabase && isUuid(paymentId)) {
+      void supabase
+        .from('order_payments')
+        .update({ is_voided: true, void_reason: reason.trim(), voided_at: new Date().toISOString() })
+        .eq('id', paymentId);
+      if (isUuid(order.id)) {
+        void supabase
+          .from('orders')
+          .update({ paid_amount: paidSum, balance_due: balance, payment_status: paymentStatus })
+          .eq('id', order.id);
+      }
+    }
   },
 
   toggleKdsUnit: (unitId) => {
@@ -590,6 +771,27 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
 
     persistAll(updatedOrders, state.payments, updatedKds);
     set({ orders: updatedOrders, kdsUnits: updatedKds });
+
+    if (supabase && isUuid(orderId)) {
+      void supabase
+        .from('orders')
+        .update({
+          customer_name_snapshot: updatedOrder.customerName,
+          customer_phone_snapshot: updatedOrder.customerPhone,
+          event_type: updatedOrder.eventType,
+          event_date: updatedOrder.eventDate,
+          event_time: updatedOrder.eventTime,
+          guest_count: updatedOrder.guestCount ?? null,
+          has_catering_mobilization: updatedOrder.hasCateringMobilization,
+          event_location_notes: updatedOrder.locationNotes ?? null,
+          status: updatedOrder.status,
+          total_amount: updatedOrder.totalAmount,
+          balance_due: updatedOrder.balanceDue,
+          payment_status: updatedOrder.paymentStatus,
+          notes: updatedOrder.notes ?? null,
+        })
+        .eq('id', orderId);
+    }
   },
 
   cancelOrder: (orderId, reason) => {
@@ -607,6 +809,13 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     const updatedKds = state.kdsUnits.filter((u) => u.orderId !== orderId);
     persistAll(updatedOrders, state.payments, updatedKds);
     set({ orders: updatedOrders, kdsUnits: updatedKds });
+
+    if (supabase && isUuid(orderId)) {
+      void supabase
+        .from('orders')
+        .update({ status: 'cancelled', denial_reason: reason || 'Cancelado por administración' })
+        .eq('id', orderId);
+    }
   },
 
   deleteOrder: (orderId) => {
@@ -616,6 +825,10 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     const updatedKds = state.kdsUnits.filter((u) => u.orderId !== orderId);
     persistAll(updatedOrders, updatedPayments, updatedKds);
     set({ orders: updatedOrders, payments: updatedPayments, kdsUnits: updatedKds });
+
+    if (supabase && isUuid(orderId)) {
+      void supabase.from('orders').delete().eq('id', orderId);
+    }
   },
 
   cleanSandboxData: () => {

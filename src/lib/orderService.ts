@@ -27,7 +27,7 @@ export interface SubmitOrderResult {
   persistedMode: 'supabase' | 'local_preview';
 }
 
-const LOCAL_ORDERS_KEY = 'lasopota_preview_orders_v1';
+const LOCAL_ORDERS_KEY = 'lasopota_orders_v2';
 
 function detectPrimaryEventType(items: CartItem[]): { type: EventType; label: string } {
   if (items.some((i) => i.categoryKind === 'corporate_package')) {
@@ -59,7 +59,58 @@ export async function submitPublicOrder(input: SubmitOrderInput): Promise<Submit
       ? 'Modalidad: Recoger en bandejas en casa.'
       : undefined;
 
+  const guestCount = input.items.reduce((max, i) => {
+    const pax = (i.servingsPax ?? 0) * (i.categoryKind === 'corporate_package' ? 1 : i.quantity);
+    return Math.max(max, pax);
+  }, 0);
+
   if (isSupabaseConfigured && supabase) {
+    // 1. Vía directa RPC SECURITY DEFINER (no requiere Edge Functions desplegadas)
+    try {
+      const { data: rpcData, error: rpcError } = await supabase.rpc('submit_public_order', {
+        p_customer_name: input.customerName,
+        p_customer_phone: input.customerPhone,
+        p_event_type: primary.type,
+        p_event_date: input.eventDate,
+        p_event_time: input.eventTime,
+        p_guest_count: guestCount > 0 ? guestCount : null,
+        p_has_mobilization: input.onsiteRequested,
+        p_location_notes: input.locationNotes || null,
+        p_is_short_notice: shortNotice,
+        p_total_amount: totalAmount,
+        p_notes: input.notes || null,
+        p_source_utm: input.utm ?? {},
+        p_items: input.items,
+      });
+
+      const parsedRpc = rpcData as { order_code?: string; total_amount?: number } | null;
+      if (!rpcError && parsedRpc?.order_code) {
+        const whatsappMessage = buildClientOrderWhatsAppMessage({
+          orderCode: parsedRpc.order_code,
+          customerName: input.customerName,
+          eventDate: input.eventDate,
+          eventTime: input.eventTime,
+          eventTypeLabel: primary.label,
+          lines,
+          totalAmount: Number(parsedRpc.total_amount ?? totalAmount),
+          isShortNotice: shortNotice,
+          onsiteNotice,
+          locationNotes: input.onsiteRequested ? input.locationNotes : undefined,
+        });
+        return {
+          orderCode: parsedRpc.order_code,
+          verifiedTotal: Number(parsedRpc.total_amount ?? totalAmount),
+          isShortNotice: shortNotice,
+          whatsappMessage,
+          whatsappUrl: buildWhatsAppUrl(whatsappMessage, ENV.whatsappNumber),
+          persistedMode: 'supabase',
+        };
+      }
+    } catch {
+      // Continúa con Edge Function o fallback local
+    }
+
+    // 2. Vía Edge Function create-order (si está desplegada)
     try {
       const { data, error } = await supabase.functions.invoke('create-order', {
         body: {

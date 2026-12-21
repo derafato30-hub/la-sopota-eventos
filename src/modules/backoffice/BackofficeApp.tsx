@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { PermissionCode } from '@/types/domain';
 import { injectOpsManifest } from '@/lib/pwaPush';
+import { supabase } from '@/lib/supabase';
 import { useCmsStore } from '@/lib/cmsStore';
 import { useDynamicCatalogStore } from '@/lib/dynamicCatalogStore';
 import { AuthProvider, useAuth } from './auth/AuthContext';
@@ -82,13 +83,31 @@ function OpsWorkspace() {
     document.head.appendChild(meta);
     const cleanupManifest = injectOpsManifest();
     syncFromStorage();
+    const syncOps = () => {
+      void useOpsStore.getState().syncFromSupabase();
+    };
     if (user) {
+      syncOps();
       void useCmsStore.getState().syncFromSupabase(true);
       void useDynamicCatalogStore.getState().syncFromSupabase();
     }
+
+    window.addEventListener('focus', syncOps);
+    const channel =
+      user && supabase
+        ? supabase
+            .channel('ops-orders-realtime')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, syncOps)
+            .subscribe()
+        : null;
+
     return () => {
       document.head.removeChild(meta);
       cleanupManifest();
+      window.removeEventListener('focus', syncOps);
+      if (channel && supabase) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, [syncFromStorage, user]);
 
