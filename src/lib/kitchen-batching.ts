@@ -69,9 +69,12 @@ export function explodeChristmasComboToKdsUnits(params: ExplodeComboParams): Kds
 
   // 1) Proteínas fijas según SKU oficial del Menú Navideño 2026
   const qty = Math.max(1, params.quantity);
+  const hasSelectedProteins = (params.selectedProteins?.length ?? 0) > 0;
   switch (params.comboSku) {
     case 'NAV-CMB5-NOCHEBUENA':
-      pushMultiple('pollo_tradicional__4_6lb', 'Pollo horneado tradicional (4-6 lbs)', 'Unidad 4-6 lbs', 'ave', qty);
+      if (!hasSelectedProteins) {
+        pushMultiple('pollo_tradicional__4_6lb', 'Pollo horneado tradicional (4-6 lbs)', 'Unidad 4-6 lbs', 'ave', qty);
+      }
       break;
     case 'NAV-CMB5-TRADICION':
       pushMultiple('pierna_horneada__5lb', 'Pierna horneada (Bandeja 5 lbs)', 'Bandeja 5 libras', 'carne', qty);
@@ -94,14 +97,15 @@ export function explodeChristmasComboToKdsUnits(params: ExplodeComboParams): Kds
       break;
   }
 
-  // 2) Proteínas elegibles / mezclables (El Buen Gusto, Banquete 15, Fiesta 20)
+  // 2) Proteínas elegibles / mezclables (Nochebuena, El Buen Gusto, Banquete 15, Fiesta 20)
   for (const protein of params.selectedProteins ?? []) {
     const count = protein.count * qty;
+    const isAve = protein.key.includes('pollo');
     pushMultiple(
-      `${slugifyKey(protein.key)}__5lb`,
-      `${protein.name} (Bandeja 5 lbs)`,
-      'Bandeja 5 libras',
-      protein.category ?? 'carne',
+      `${slugifyKey(protein.key)}__${isAve ? '4_6lb' : '5lb'}`,
+      isAve ? protein.name : `${protein.name} (Bandeja 5 lbs)`,
+      isAve ? 'Unidad 4-6 lbs' : 'Bandeja 5 libras',
+      protein.category ?? (isAve ? 'ave' : 'carne'),
       count,
     );
   }
