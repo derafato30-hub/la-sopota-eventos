@@ -21,6 +21,7 @@ import {
   Plus,
   Minus,
 } from 'lucide-react';
+import { CHRISTMAS_COMBOS } from '@/data/fullCatalogData';
 import { calculateTorrejasPricing, formatLempiras, roundMoney, TORREJAS_SKU } from '@/lib/pricing';
 import { useDynamicCatalogStore } from '@/lib/dynamicCatalogStore';
 import type { CartItem } from '@/modules/ordering/store/cartStore';
@@ -178,6 +179,42 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
 
   const handleRemoveEditItem = (id: string) => {
     applyEditedItems(editItems.filter((it) => it.id !== id));
+  };
+
+  const handleChangeComboProtein = (itemId: string, newProteinKey: string) => {
+    const next = editItems.map((it) => {
+      if (it.id !== itemId) return it;
+      const comboDef = CHRISTMAS_COMBOS.find((c) => c.sku === it.sku);
+      const opt = comboDef?.proteinConfig?.options.find((o) => o.key === newProteinKey);
+      if (!opt) return it;
+
+      const meta = (it.meta ?? {}) as {
+        selectedProteins?: Array<{ key: string; name: string; count: number }>;
+        selectedSides?: Array<{ name: string; isPremium?: boolean; surchargePer5Pax?: number }>;
+      };
+      const proteinLabel = opt.surcharge ? `${opt.name} (+${formatLempiras(opt.surcharge)})` : opt.name;
+      const nextProteins = [{ key: opt.key, name: proteinLabel, count: 1 }];
+      const sideDetails = (meta.selectedSides ?? []).map((s) =>
+        s.isPremium
+          ? `${s.name} (+L. ${((s.surchargePer5Pax ?? 50) * (it.servingsPax ?? 5)) / 5} Premium)`
+          : s.name,
+      );
+      const sideSurcharge = (meta.selectedSides ?? []).reduce(
+        (sum, s) => sum + (s.isPremium ? ((s.surchargePer5Pax ?? 50) * (it.servingsPax ?? 5)) / 5 : 0),
+        0,
+      );
+      const nextSurcharge = sideSurcharge + (opt.surcharge ?? 0);
+      const nextLineTotal = roundMoney((it.unitPrice + nextSurcharge) * it.quantity);
+
+      return {
+        ...it,
+        surchargePerUnit: nextSurcharge,
+        lineTotal: nextLineTotal,
+        details: [`1x ${proteinLabel}`, ...(sideDetails.length > 0 ? sideDetails : it.details.slice(1))],
+        meta: { ...meta, selectedProteins: nextProteins },
+      };
+    });
+    applyEditedItems(next);
   };
 
   const handleAddCatalogItem = () => {
@@ -647,65 +684,107 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
 
                 {/* Lista de ítems actuales */}
                 {editItems.length > 0 && (
-                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                    {editItems.map((it) => (
-                      <div
-                        key={it.id}
-                        className="rounded-xl border border-white/10 bg-[#141311] p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="font-semibold text-[#F7F5F0] truncate">{it.name}</p>
-                          <p className="text-[11px] text-[#A69F92] tabular-nums">
-                            Subtotal: <strong className="text-[#D4AF37]">{formatLempiras(it.lineTotal)}</strong>
-                          </p>
-                        </div>
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {editItems.map((it) => {
+                      const comboDef =
+                        it.categoryKind === 'christmas_combo'
+                          ? CHRISTMAS_COMBOS.find((c) => c.sku === it.sku)
+                          : undefined;
+                      const singleProteinOpts =
+                        comboDef?.proteinConfig?.requiredCount === 1
+                          ? comboDef.proteinConfig.options
+                          : null;
+                      const currentProteinKey = (
+                        (it.meta as { selectedProteins?: Array<{ key: string }> } | undefined)
+                          ?.selectedProteins?.[0]?.key
+                      ) ?? '';
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <div className="inline-flex items-center rounded-lg border border-white/10 bg-[#1E1C19]">
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateEditItem(it.id, { quantity: it.quantity - 1 })}
-                              className="p-1 text-[#A69F92] hover:text-white cursor-pointer"
-                              aria-label="Restar cantidad"
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-                            <span className="px-2 font-bold tabular-nums">{it.quantity}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateEditItem(it.id, { quantity: it.quantity + 1 })}
-                              className="p-1 text-[#A69F92] hover:text-white cursor-pointer"
-                              aria-label="Sumar cantidad"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
+                      return (
+                        <div
+                          key={it.id}
+                          className="rounded-xl border border-white/10 bg-[#141311] p-2.5 space-y-2 text-xs"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold text-[#F7F5F0] truncate">{it.name}</p>
+                              {it.details.length > 0 && (
+                                <p className="text-[10px] text-[#A69F92] truncate">
+                                  {it.details.join(' · ')}
+                                </p>
+                              )}
+                              <p className="text-[11px] text-[#A69F92] tabular-nums mt-0.5">
+                                Subtotal: <strong className="text-[#D4AF37]">{formatLempiras(it.lineTotal)}</strong>
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="inline-flex items-center rounded-lg border border-white/10 bg-[#1E1C19]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateEditItem(it.id, { quantity: it.quantity - 1 })}
+                                  className="p-1 text-[#A69F92] hover:text-white cursor-pointer"
+                                  aria-label="Restar cantidad"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className="px-2 font-bold tabular-nums">{it.quantity}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateEditItem(it.id, { quantity: it.quantity + 1 })}
+                                  className="p-1 text-[#A69F92] hover:text-white cursor-pointer"
+                                  aria-label="Sumar cantidad"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+
+                              <input
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                value={it.unitPrice}
+                                onChange={(e) =>
+                                  handleUpdateEditItem(it.id, {
+                                    unitPrice: Math.max(0, parseFloat(e.target.value) || 0),
+                                  })
+                                }
+                                title="Precio unitario (L.)"
+                                className="w-20 rounded-lg bg-[#1E1C19] border border-white/10 px-2 py-1 text-xs text-right font-semibold text-[#D4AF37] tabular-nums"
+                              />
+
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveEditItem(it.id)}
+                                title="Quitar ítem"
+                                className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
 
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={it.unitPrice}
-                            onChange={(e) =>
-                              handleUpdateEditItem(it.id, {
-                                unitPrice: Math.max(0, parseFloat(e.target.value) || 0),
-                              })
-                            }
-                            title="Precio unitario (L.)"
-                            className="w-20 rounded-lg bg-[#1E1C19] border border-white/10 px-2 py-1 text-xs text-right font-semibold text-[#D4AF37] tabular-nums"
-                          />
-
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveEditItem(it.id)}
-                            title="Quitar ítem"
-                            className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {singleProteinOpts && (
+                            <div className="flex items-center gap-2 pt-1.5 border-t border-white/5">
+                              <span className="text-[10px] uppercase tracking-wider text-[#D4AF37] font-semibold shrink-0">
+                                Proteína:
+                              </span>
+                              <select
+                                value={currentProteinKey}
+                                onChange={(e) => handleChangeComboProtein(it.id, e.target.value)}
+                                className="flex-1 min-w-0 rounded-lg bg-[#1E1C19] border border-[#D4AF37]/40 px-2 py-1 text-[11px] text-[#F7F5F0]"
+                              >
+                                {singleProteinOpts.map((opt) => (
+                                  <option key={opt.key} value={opt.key}>
+                                    {opt.name}
+                                    {opt.surcharge ? ` (+L. ${opt.surcharge})` : ''}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 

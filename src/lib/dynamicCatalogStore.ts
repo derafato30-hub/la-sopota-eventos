@@ -466,6 +466,24 @@ export const useDynamicCatalogStore = create<DynamicCatalogState>()(
           landings: buildInitialLandings(),
         }),
     }),
-    { name: 'lasopota_dynamic_catalog_v1' },
+    {
+      name: 'lasopota_dynamic_catalog_v1',
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        const defaults = buildInitialProducts();
+        const existingSkus = new Set(state.products.map((p) => p.sku));
+        const cleaned: EditableProductRecord[] = state.products.map((p) => ({
+          ...p,
+          name: fixMojibake(p.name),
+          description: p.description ? fixMojibake(p.description) : p.description,
+        }));
+        for (const def of defaults) {
+          if (!existingSkus.has(def.sku)) {
+            cleaned.push(def);
+          }
+        }
+        state.products = cleaned;
+      },
+    },
   ),
 );
