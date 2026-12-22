@@ -148,12 +148,11 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
   };
 
   const applyEditedItems = (nextItems: CartItem[]) => {
-    const prevSum = roundMoney(editItems.reduce((acc, it) => acc + it.lineTotal, 0));
-    const nextSum = roundMoney(nextItems.reduce((acc, it) => acc + it.lineTotal, 0));
-    const delta = roundMoney(nextSum - prevSum);
     setEditItems(nextItems);
-    const curTotal = parseFloat(editTotal) || 0;
-    setEditTotal(String(roundMoney(Math.max(0, curTotal + delta))));
+    if (nextItems.length > 0) {
+      const nextSum = roundMoney(nextItems.reduce((acc, it) => acc + it.lineTotal, 0));
+      setEditTotal(String(nextSum));
+    }
   };
 
   const handleUpdateEditItem = (id: string, patch: { quantity?: number; unitPrice?: number }) => {
