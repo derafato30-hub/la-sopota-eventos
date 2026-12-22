@@ -270,11 +270,11 @@ export function KdsBoardView() {
   }, [kdsUnits]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 oneui-enter">
       {/* 1. Cabecera Clara de Cocina */}
       <div
         data-kds-tour="header"
-        className={`rounded-2xl border border-white/10 bg-[#1E1C19] p-4 sm:p-5 space-y-4 ${tourRing('header')}`}
+        className={`rounded-3xl oneui-glass p-4 sm:p-5 space-y-4 ${tourRing('header')}`}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -325,12 +325,12 @@ export function KdsBoardView() {
           </div>
         </div>
 
-        {/* Selector de Fechas en Píldoras */}
+        {/* Selector de Fechas en Píldoras (scroll horizontal suave en móvil) */}
         <div
           data-kds-tour="dates"
-          className={`flex flex-wrap items-center gap-2 pt-2 border-t border-white/10 p-1 ${tourRing('dates')}`}
+          className={`flex items-center gap-2 pt-2 border-t border-white/10 p-1 overflow-x-auto no-scrollbar ${tourRing('dates')}`}
         >
-          <span className="inline-flex items-center gap-1.5 text-xs text-[#A69F92] mr-1">
+          <span className="inline-flex items-center gap-1.5 text-xs text-[#A69F92] mr-1 shrink-0">
             <CalendarDays className="w-3.5 h-3.5 text-[#D4AF37]" />
             Fecha:
           </span>
@@ -340,10 +340,10 @@ export function KdsBoardView() {
               setSelectedDate('all');
               setSelectedDishKey(null);
             }}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold oneui-press cursor-pointer ${
               selectedDate === 'all'
                 ? 'bg-[#D4AF37] text-[#141311]'
-                : 'bg-[#141311] border border-white/10 text-[#F7F5F0]/80 hover:border-[#D4AF37]/50'
+                : 'bg-[#141311]/80 border border-white/10 text-[#F7F5F0]/80 hover:border-[#D4AF37]/50'
             }`}
           >
             Todas ({new Set(kdsUnits.map((u) => u.orderId)).size})
@@ -359,10 +359,10 @@ export function KdsBoardView() {
                   setSelectedDate(d);
                   setSelectedDishKey(null);
                 }}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold tabular-nums transition cursor-pointer ${
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold tabular-nums oneui-press cursor-pointer ${
                   active
                     ? 'bg-[#D4AF37] text-[#141311]'
-                    : 'bg-[#141311] border border-white/10 text-[#F7F5F0]/80 hover:border-[#D4AF37]/50'
+                    : 'bg-[#141311]/80 border border-white/10 text-[#F7F5F0]/80 hover:border-[#D4AF37]/50'
                 }`}
               >
                 {d} ({count})
@@ -517,10 +517,10 @@ export function KdsBoardView() {
                 return (
                   <div
                     key={group.orderId}
-                    className={`rounded-2xl border flex flex-col overflow-hidden transition ${
+                    className={`rounded-3xl flex flex-col overflow-hidden oneui-enter ${
                       allDone
-                        ? 'border-emerald-500/35 bg-[#1E1C19]/70 opacity-80'
-                        : 'border-[#D4AF37]/40 bg-[#1E1C19] shadow-xl'
+                        ? 'oneui-glass border-emerald-500/35 opacity-80'
+                        : 'oneui-glass-gold'
                     }`}
                   >
                     {/* Cabecera del Pedido */}
@@ -684,7 +684,7 @@ export function KdsBoardView() {
                 return (
                   <section
                     key={station.id}
-                    className="rounded-2xl border border-white/10 bg-[#1E1C19] p-4 space-y-3"
+                    className="rounded-3xl oneui-glass p-4 sm:p-5 space-y-3 oneui-enter"
                   >
                     <div className="flex items-center justify-between">
                       <span
@@ -784,9 +784,9 @@ export function KdsBoardView() {
             )}
           </div>
 
-          {/* Panel lateral: Quiénes pidieron este plato */}
+          {/* Panel lateral: Quiénes pidieron este plato (en móvil sube arriba para acceso inmediato) */}
           {selectedDishKey && selectedDishSummary && (
-            <aside className="lg:col-span-5 rounded-2xl border border-[#D4AF37]/40 bg-[#1E1C19] p-4 space-y-3 lg:sticky lg:top-4">
+            <aside className="order-first lg:order-last lg:col-span-5 rounded-3xl oneui-glass-gold p-4 sm:p-5 space-y-3 lg:sticky lg:top-4 oneui-enter">
               <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-3">
                 <div>
                   <span className="text-[11px] uppercase tracking-wider text-[#D4AF37] font-semibold">

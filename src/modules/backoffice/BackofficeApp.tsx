@@ -202,15 +202,20 @@ function OpsWorkspace() {
 
         {/* Main Content */}
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Mobile Top Bar */}
-          <header className="lg:hidden border-b border-white/10 bg-[#181613] px-4 h-14 flex items-center justify-between">
-            <span className="rounded-lg bg-[#D4AF37] text-[#141311] font-extrabold text-xs px-2.5 py-1">
-              LA SOPOTA OPS
-            </span>
+          {/* Mobile Top Bar Glassmorphism */}
+          <header className="lg:hidden sticky top-0 z-30 border-b border-white/10 bg-[#141311]/80 backdrop-blur-xl px-4 h-14 flex items-center justify-between">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="rounded-xl bg-[#D4AF37] text-[#141311] font-extrabold text-[11px] px-2.5 py-1 shrink-0">
+                LA SOPOTA
+              </span>
+              <span className="text-xs font-semibold text-[#F7F5F0]/90 truncate">
+                {allowedNav.find((n) => n.id === activeTab)?.label ?? 'Panel'}
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="p-2 rounded-lg bg-white/5 text-[#F7F5F0]"
+              className="p-2 rounded-xl bg-white/5 border border-white/10 text-[#F7F5F0] oneui-press cursor-pointer"
               aria-label="Menú"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -218,7 +223,7 @@ function OpsWorkspace() {
           </header>
 
           {mobileMenuOpen && (
-            <div className="lg:hidden border-b border-white/10 bg-[#1E1C19] p-3 space-y-1">
+            <div className="lg:hidden sticky top-14 z-30 border-b border-white/10 bg-[#181613]/95 backdrop-blur-2xl p-3 space-y-1 oneui-enter">
               {allowedNav.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -229,11 +234,11 @@ function OpsWorkspace() {
                       setActiveTab(item.id);
                       setMobileMenuOpen(false);
                     }}
-                    className={`w-full rounded-xl px-3 py-2.5 text-xs font-semibold flex items-center justify-between ${
-                      activeTab === item.id ? 'bg-[#D4AF37]/20 text-[#D4AF37]' : 'text-[#F7F5F0]/80'
+                    className={`w-full rounded-2xl px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between oneui-press ${
+                      activeTab === item.id ? 'bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30' : 'text-[#F7F5F0]/80'
                     }`}
                   >
-                    <span className="inline-flex items-center gap-2">
+                    <span className="inline-flex items-center gap-2.5">
                       <Icon className="w-4 h-4" /> {item.label}
                     </span>
                     {item.badge && <span className="text-[10px] text-[#A69F92]">{item.badge}</span>}
@@ -243,14 +248,14 @@ function OpsWorkspace() {
               <button
                 type="button"
                 onClick={signOut}
-                className="w-full rounded-xl border border-white/10 py-2 text-xs font-semibold text-red-300 mt-2"
+                className="w-full rounded-2xl border border-red-500/25 bg-red-500/10 py-2.5 text-xs font-semibold text-red-300 mt-2 oneui-press"
               >
                 Cerrar Sesión
               </button>
             </div>
           )}
 
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-28 lg:pb-8 max-w-[1440px] w-full mx-auto">
             {spotlightBanner && (
               <div className="mb-5 rounded-2xl border border-[#D4AF37]/50 bg-[#D4AF37]/15 px-4 py-3 text-xs sm:text-sm text-[#F7F5F0] flex items-center justify-between gap-3">
                 <span>
@@ -292,6 +297,51 @@ function OpsWorkspace() {
               </div>
             )}
           </main>
+
+          {/* Barra Inferior Flotante PWA estilo Samsung One UI */}
+          <nav
+            aria-label="Navegación rápida móvil"
+            className="lg:hidden fixed bottom-3 inset-x-3 z-30 rounded-[26px] oneui-glass px-2 py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] grid grid-cols-4 gap-1"
+          >
+            {(['orders', 'kds', 'finance'] as OpsTab[]).map((tabId) => {
+              const item = allowedNav.find((n) => n.id === tabId);
+              if (!item) return null;
+              const Icon = item.icon;
+              const active = activeTab === tabId;
+              const shortLabel =
+                tabId === 'orders' ? 'Agenda' : tabId === 'kds' ? 'Cocina' : 'Finanzas';
+              return (
+                <button
+                  key={tabId}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(tabId);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold oneui-press cursor-pointer ${
+                    active
+                      ? 'bg-[#D4AF37]/20 text-[#D4AF37]'
+                      : 'text-[#A69F92] hover:text-[#F7F5F0]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{shortLabel}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className={`rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold oneui-press cursor-pointer ${
+                mobileMenuOpen || !['orders', 'kds', 'finance'].includes(activeTab)
+                  ? 'bg-[#D4AF37]/20 text-[#D4AF37]'
+                  : 'text-[#A69F92] hover:text-[#F7F5F0]'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" />
+              <span>Más</span>
+            </button>
+          </nav>
 
           <HelpAssistantWidget
             currentTab={activeTab}

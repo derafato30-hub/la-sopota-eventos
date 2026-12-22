@@ -259,7 +259,7 @@ export function HelpAssistantWidget({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-20 right-3 sm:bottom-5 sm:right-5 z-40 rounded-full bg-[#D4AF37] hover:bg-[#E7C967] text-[#141311] font-extrabold p-3 sm:px-4 sm:py-3 shadow-2xl shadow-black/60 inline-flex items-center gap-2 text-xs sm:text-sm cursor-pointer transition-all duration-300 hover:scale-105"
+          className="fixed bottom-24 right-3 sm:bottom-5 sm:right-5 z-40 rounded-full bg-[#D4AF37] hover:bg-[#E7C967] text-[#141311] font-extrabold p-3 sm:px-4 sm:py-3 shadow-2xl shadow-black/60 inline-flex items-center gap-2 text-xs sm:text-sm cursor-pointer oneui-press hover:scale-105"
         >
           <MessageSquareHeart className="w-5 h-5" />
           <span className="hidden sm:inline">Asistente de Ayuda</span>

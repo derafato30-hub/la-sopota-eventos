@@ -107,10 +107,10 @@ export function FinanceView() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 oneui-enter">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="font-serif text-2xl font-semibold">Finanzas y Reportes por Fechas</h1>
+          <h1 className="font-serif text-xl sm:text-2xl font-semibold">Finanzas y Reportes por Fechas</h1>
           <p className="text-xs text-[#A69F92] mt-0.5">
             Flujo de caja real por método de pago, ventas comprometidas y saldos por cobrar.
           </p>
@@ -119,7 +119,7 @@ export function FinanceView() {
         <button
           type="button"
           onClick={handleExportCsv}
-          className="rounded-xl bg-[#D4AF37] hover:bg-[#E7C967] text-[#141311] font-bold px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer self-start sm:self-auto"
+          className="rounded-2xl bg-[#D4AF37] hover:bg-[#E7C967] text-[#141311] font-bold px-4 py-2.5 text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer w-full sm:w-auto oneui-press"
         >
           <Download className="w-4 h-4" />
           Exportar Reporte CSV (Excel)
@@ -127,15 +127,15 @@ export function FinanceView() {
       </div>
 
       {/* Selector de rango de fechas */}
-      <div className="rounded-2xl border border-white/10 bg-[#1E1C19] p-4 flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-wrap items-end gap-3">
+      <div className="rounded-3xl oneui-glass p-4 sm:p-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-3 w-full lg:w-auto">
           <div>
             <label className="block text-[11px] text-[#A69F92] mb-1">Desde</label>
             <input
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="rounded-xl bg-[#141311] border border-white/15 px-3 py-2 text-xs focus:border-[#D4AF37] focus:outline-none"
+              className="w-full rounded-2xl bg-[#141311]/80 border border-white/15 px-3 py-2.5 text-xs focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <div>
@@ -144,17 +144,17 @@ export function FinanceView() {
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="rounded-xl bg-[#141311] border border-white/15 px-3 py-2 text-xs focus:border-[#D4AF37] focus:outline-none"
+              className="w-full rounded-2xl bg-[#141311]/80 border border-white/15 px-3 py-2.5 text-xs focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
-          <div className="flex gap-1.5">
+          <div className="col-span-2 flex gap-2">
             <button
               type="button"
               onClick={() => {
                 setDateFrom('2026-12-01');
                 setDateTo('2026-12-31');
               }}
-              className="rounded-lg border border-white/15 bg-[#141311] hover:border-[#D4AF37] px-3 py-2 text-xs cursor-pointer"
+              className="flex-1 sm:flex-initial rounded-2xl border border-white/15 bg-[#141311]/80 hover:border-[#D4AF37] px-3.5 py-2.5 text-xs font-semibold cursor-pointer oneui-press"
             >
               Dic 2026
             </button>
@@ -164,7 +164,7 @@ export function FinanceView() {
                 setDateFrom('');
                 setDateTo('');
               }}
-              className="rounded-lg border border-white/15 bg-[#141311] hover:border-[#D4AF37] px-3 py-2 text-xs cursor-pointer"
+              className="flex-1 sm:flex-initial rounded-2xl border border-white/15 bg-[#141311]/80 hover:border-[#D4AF37] px-3.5 py-2.5 text-xs font-semibold cursor-pointer oneui-press"
             >
               Todo el historial
             </button>
@@ -176,15 +176,15 @@ export function FinanceView() {
             type="checkbox"
             checked={includeTestOrders}
             onChange={(e) => setIncludeTestOrders(e.target.checked)}
-            className="accent-[#D4AF37]"
+            className="accent-[#D4AF37] w-4 h-4"
           />
           Incluir pedidos de prueba (Sandbox)
         </label>
       </div>
 
       {/* KPIs Financieros */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-emerald-500/25 bg-[#1E1C19] p-5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="rounded-3xl oneui-glass border-emerald-500/25 p-5 oneui-press">
           <div className="flex items-center justify-between text-xs text-[#A69F92]">
             <span>Cobrado en el Período (Caja Real)</span>
             <Wallet className="w-4 h-4 text-emerald-400" />
@@ -197,7 +197,7 @@ export function FinanceView() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[#D4AF37]/25 bg-[#1E1C19] p-5">
+        <div className="rounded-3xl oneui-glass-gold p-5 oneui-press">
           <div className="flex items-center justify-between text-xs text-[#A69F92]">
             <span>Ventas Comprometidas (Eventos)</span>
             <TrendingUp className="w-4 h-4 text-[#D4AF37]" />
@@ -210,7 +210,7 @@ export function FinanceView() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-amber-500/25 bg-[#1E1C19] p-5">
+        <div className="rounded-3xl oneui-glass border-amber-500/25 p-5 oneui-press">
           <div className="flex items-center justify-between text-xs text-[#A69F92]">
             <span>Cuentas por Cobrar (Saldos)</span>
             <AlertCircle className="w-4 h-4 text-amber-400" />
@@ -226,7 +226,7 @@ export function FinanceView() {
 
       {/* Desgloses lado a lado */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-white/10 bg-[#1E1C19] p-5 space-y-3">
+        <div className="rounded-3xl oneui-glass p-5 space-y-3">
           <h2 className="font-serif text-lg font-semibold flex items-center gap-2">
             <CreditCard className="w-4 h-4 text-[#D4AF37]" />
             Cobros por Método de Pago
@@ -253,7 +253,7 @@ export function FinanceView() {
           )}
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-[#1E1C19] p-5 space-y-3">
+        <div className="rounded-3xl oneui-glass p-5 space-y-3">
           <h2 className="font-serif text-lg font-semibold">Ventas por Línea de Eventos</h2>
           {byEventType.length === 0 ? (
             <p className="text-xs text-[#A69F92]">Sin eventos en este rango.</p>
@@ -282,37 +282,72 @@ export function FinanceView() {
       </div>
 
       {/* Cuentas por Cobrar */}
-      <div className="rounded-2xl border border-white/10 bg-[#1E1C19] p-5 space-y-3">
+      <div className="rounded-3xl oneui-glass p-5 space-y-3">
         <h2 className="font-serif text-lg font-semibold">Saldos Pendientes por Cobrar</h2>
         {debtors.length === 0 ? (
           <p className="text-xs text-emerald-400">¡Excelente! Todos los eventos del rango están pagados al 100%.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="text-[#A69F92] border-b border-white/10">
-                <tr>
-                  <th className="py-2 pr-3">Código</th>
-                  <th className="py-2 pr-3">Cliente</th>
-                  <th className="py-2 pr-3">Fecha Evento</th>
-                  <th className="py-2 pr-3 text-right">Total</th>
-                  <th className="py-2 pr-3 text-right">Abonado</th>
-                  <th className="py-2 text-right">Saldo Pendiente</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 tabular-nums">
-                {debtors.map((d) => (
-                  <tr key={d.id}>
-                    <td className="py-2.5 pr-3 font-bold text-[#D4AF37]">#{d.orderCode}</td>
-                    <td className="py-2.5 pr-3">{d.customerName}</td>
-                    <td className="py-2.5 pr-3 text-[#A69F92]">{d.eventDate}</td>
-                    <td className="py-2.5 pr-3 text-right">{formatLempiras(d.totalAmount)}</td>
-                    <td className="py-2.5 pr-3 text-right text-emerald-400">{formatLempiras(d.paidAmount)}</td>
-                    <td className="py-2.5 text-right font-bold text-amber-300">{formatLempiras(d.balanceDue)}</td>
+          <>
+            {/* Vista Tarjetas Móvil estilo One UI */}
+            <div className="sm:hidden space-y-2.5">
+              {debtors.map((d) => (
+                <div
+                  key={d.id}
+                  className="rounded-2xl border border-white/10 bg-[#141311]/75 p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[#D4AF37] tabular-nums">
+                      #{d.orderCode}
+                    </span>
+                    <span className="text-[11px] text-[#A69F92] tabular-nums">{d.eventDate}</span>
+                  </div>
+                  <p className="font-semibold text-sm text-[#F7F5F0]">{d.customerName}</p>
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-[11px] tabular-nums">
+                    <div>
+                      <span className="block text-[#A69F92]">Total</span>
+                      <span className="font-semibold">{formatLempiras(d.totalAmount)}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[#A69F92]">Abonado</span>
+                      <span className="font-semibold text-emerald-400">{formatLempiras(d.paidAmount)}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[#A69F92]">Pendiente</span>
+                      <span className="font-extrabold text-amber-300">{formatLempiras(d.balanceDue)}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Vista Tabla Desktop */}
+            <div className="hidden sm:block overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="text-[#A69F92] border-b border-white/10">
+                  <tr>
+                    <th className="py-2 pr-3">Código</th>
+                    <th className="py-2 pr-3">Cliente</th>
+                    <th className="py-2 pr-3">Fecha Evento</th>
+                    <th className="py-2 pr-3 text-right">Total</th>
+                    <th className="py-2 pr-3 text-right">Abonado</th>
+                    <th className="py-2 text-right">Saldo Pendiente</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-white/5 tabular-nums">
+                  {debtors.map((d) => (
+                    <tr key={d.id}>
+                      <td className="py-2.5 pr-3 font-bold text-[#D4AF37]">#{d.orderCode}</td>
+                      <td className="py-2.5 pr-3">{d.customerName}</td>
+                      <td className="py-2.5 pr-3 text-[#A69F92]">{d.eventDate}</td>
+                      <td className="py-2.5 pr-3 text-right">{formatLempiras(d.totalAmount)}</td>
+                      <td className="py-2.5 pr-3 text-right text-emerald-400">{formatLempiras(d.paidAmount)}</td>
+                      <td className="py-2.5 text-right font-bold text-amber-300">{formatLempiras(d.balanceDue)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

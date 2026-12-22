@@ -152,7 +152,7 @@ export function OrdersAgendaView() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 oneui-enter">
       {/* Encabezado + Acciones */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -228,34 +228,34 @@ export function OrdersAgendaView() {
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl border border-white/10 bg-[#1E1C19] p-4">
-          <p className="text-xs text-[#A69F92]">Ingresos Cobrados</p>
-          <p className="text-xl sm:text-2xl font-extrabold text-emerald-400 tabular-nums mt-1">
+        <div className="rounded-3xl oneui-glass p-4 oneui-press">
+          <p className="text-[11px] sm:text-xs text-[#A69F92]">Ingresos Cobrados</p>
+          <p className="text-lg sm:text-2xl font-extrabold text-emerald-400 tabular-nums mt-1">
             {formatLempiras(kpis.collected)}
           </p>
         </div>
-        <div className="rounded-2xl border border-white/10 bg-[#1E1C19] p-4">
-          <p className="text-xs text-[#A69F92]">Saldos por Cobrar</p>
-          <p className="text-xl sm:text-2xl font-extrabold text-[#D4AF37] tabular-nums mt-1">
+        <div className="rounded-3xl oneui-glass-gold p-4 oneui-press">
+          <p className="text-[11px] sm:text-xs text-[#A69F92]">Saldos por Cobrar</p>
+          <p className="text-lg sm:text-2xl font-extrabold text-[#D4AF37] tabular-nums mt-1">
             {formatLempiras(kpis.receivable)}
           </p>
         </div>
-        <div className="rounded-2xl border border-amber-500/25 bg-[#1E1C19] p-4">
-          <p className="text-xs text-[#A69F92]">Pendientes de Aprobar</p>
-          <p className="text-xl sm:text-2xl font-extrabold text-amber-300 tabular-nums mt-1">
+        <div className="rounded-3xl oneui-glass border-amber-500/30 p-4 oneui-press">
+          <p className="text-[11px] sm:text-xs text-[#A69F92]">Pendientes Aprobar</p>
+          <p className="text-lg sm:text-2xl font-extrabold text-amber-300 tabular-nums mt-1">
             {kpis.pendingReview}
           </p>
         </div>
-        <div className="rounded-2xl border border-white/10 bg-[#1E1C19] p-4">
-          <p className="text-xs text-[#A69F92]">Eventos Activos</p>
-          <p className="text-xl sm:text-2xl font-extrabold text-[#F7F5F0] tabular-nums mt-1">
+        <div className="rounded-3xl oneui-glass p-4 oneui-press">
+          <p className="text-[11px] sm:text-xs text-[#A69F92]">Eventos Activos</p>
+          <p className="text-lg sm:text-2xl font-extrabold text-[#F7F5F0] tabular-nums mt-1">
             {kpis.totalActive}
           </p>
         </div>
       </div>
 
       {/* Calendario Interactivo de Reservas */}
-      <section className="rounded-2xl border border-white/10 bg-[#1E1C19] p-4 sm:p-5 space-y-4">
+      <section className="rounded-3xl oneui-glass p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CalendarDays className="w-5 h-5 text-[#D4AF37]" />
@@ -300,10 +300,10 @@ export function OrdersAgendaView() {
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
           {calendarDays.map((cell, i) => {
             if (!cell.iso) {
-              return <div key={`empty-${i}`} className="h-16 sm:h-20 rounded-xl bg-[#141311]/40" />;
+              return <div key={`empty-${i}`} className="h-14 sm:h-20 rounded-2xl bg-[#141311]/40" />;
             }
             const dayOrders = ordersByDate.get(cell.iso) ?? [];
             const hasPending = dayOrders.some((o) => o.status === 'pending_review');
@@ -315,21 +315,24 @@ export function OrdersAgendaView() {
                 key={cell.iso}
                 type="button"
                 onClick={() => setSelectedDateFilter(isSelected ? '' : cell.iso!)}
-                className={`h-16 sm:h-20 rounded-xl border p-1.5 text-left flex flex-col justify-between transition cursor-pointer ${
+                className={`h-14 sm:h-20 rounded-2xl border p-1.5 text-left flex flex-col justify-between oneui-press cursor-pointer ${
                   isSelected
-                    ? 'border-[#D4AF37] bg-[#D4AF37]/20'
+                    ? 'border-[#D4AF37] bg-[#D4AF37]/20 shadow-lg shadow-[#D4AF37]/10'
                     : dayOrders.length > 0
-                      ? 'border-[#D4AF37]/35 bg-[#141311] hover:border-[#D4AF37]'
-                      : 'border-white/5 bg-[#141311]/70 hover:border-white/20'
+                      ? 'border-[#D4AF37]/35 bg-[#141311]/85 hover:border-[#D4AF37]'
+                      : 'border-white/5 bg-[#141311]/55 hover:border-white/20'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold tabular-nums">{cell.dayNum}</span>
+                  <span className="text-[11px] sm:text-xs font-bold tabular-nums">{cell.dayNum}</span>
                   {hasPending && <span className="w-2 h-2 rounded-full bg-amber-400" title="Pendiente aprobar" />}
                 </div>
                 {dayOrders.length > 0 && (
                   <div className="space-y-0.5">
-                    <span className="block text-[10px] font-bold bg-[#D4AF37] text-[#141311] rounded px-1.5 py-0.5 truncate tabular-nums">
+                    <span className="sm:hidden inline-flex items-center justify-center w-full text-[10px] font-extrabold bg-[#D4AF37] text-[#141311] rounded-full py-0.5 tabular-nums">
+                      {dayOrders.length}
+                    </span>
+                    <span className="hidden sm:block text-[10px] font-bold bg-[#D4AF37] text-[#141311] rounded-lg px-1.5 py-0.5 truncate tabular-nums">
                       {dayOrders.length} {dayOrders.length === 1 ? 'pedido' : 'pedidos'}
                     </span>
                     {hasCatering && (
@@ -346,7 +349,7 @@ export function OrdersAgendaView() {
       </section>
 
       {/* Barra de Filtros Avanzados */}
-      <section className="rounded-2xl border border-white/10 bg-[#1E1C19] p-4 space-y-3">
+      <section className="rounded-3xl oneui-glass p-4 space-y-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-[#D4AF37]">
           <Filter className="w-3.5 h-3.5" />
           Filtros de Pedidos
@@ -440,7 +443,7 @@ export function OrdersAgendaView() {
             return (
               <div
                 key={order.id}
-                className="rounded-2xl border border-white/10 hover:border-[#D4AF37]/45 bg-[#1E1C19] p-4 sm:p-5 transition space-y-3"
+                className="rounded-3xl oneui-glass hover:border-[#D4AF37]/45 p-4 sm:p-5 transition space-y-3 oneui-enter"
               >
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div className="space-y-1">
@@ -479,7 +482,7 @@ export function OrdersAgendaView() {
                   </div>
 
                   {/* Barra de Pago + Acciones */}
-                  <div className="flex flex-col sm:items-end gap-2.5 shrink-0 min-w-[260px]">
+                  <div className="flex flex-col sm:items-end gap-2.5 shrink-0 w-full lg:w-auto lg:min-w-[280px]">
                     <div className="w-full space-y-1">
                       <div className="flex justify-between text-xs tabular-nums">
                         <span className="text-emerald-400 font-semibold">
@@ -491,26 +494,26 @@ export function OrdersAgendaView() {
                       </div>
                       <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
                         <div
-                          className={`h-full ${pct >= 100 ? 'bg-emerald-400' : 'bg-[#D4AF37]'}`}
+                          className={`h-full transition-all duration-300 ${pct >= 100 ? 'bg-emerald-400' : 'bg-[#D4AF37]'}`}
                           style={{ width: `${pct}%` }}
                         />
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto">
                       {order.status === 'pending_review' && (
                         <Can permission="orders:approve_deny">
                           <button
                             type="button"
                             onClick={() => approveOrder(order.id)}
-                            className="rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#141311] font-bold px-2.5 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
+                            className="rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-[#141311] font-bold px-3 py-2 sm:py-1.5 text-xs inline-flex items-center justify-center gap-1 cursor-pointer oneui-press"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" /> Aceptar
                           </button>
                           <button
                             type="button"
                             onClick={() => denyOrder(order.id, 'Sin cupo en cocina')}
-                            className="rounded-lg bg-red-500/20 border border-red-500/40 text-red-200 hover:bg-red-500/30 font-bold px-2.5 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
+                            className="rounded-2xl bg-red-500/20 border border-red-500/40 text-red-200 hover:bg-red-500/30 font-bold px-3 py-2 sm:py-1.5 text-xs inline-flex items-center justify-center gap-1 cursor-pointer oneui-press"
                           >
                             <XCircle className="w-3.5 h-3.5" /> Denegar
                           </button>
@@ -520,7 +523,7 @@ export function OrdersAgendaView() {
                         <button
                           type="button"
                           onClick={() => printOrderComanda(order, 'thermal_80mm')}
-                          className="rounded-lg border border-white/15 bg-[#141311] hover:border-[#D4AF37]/50 px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                          className="rounded-2xl border border-white/15 bg-[#141311]/80 hover:border-[#D4AF37]/50 px-3 py-2 sm:py-1.5 text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer oneui-press"
                         >
                           <Printer className="w-3.5 h-3.5 text-[#D4AF37]" /> Comanda
                         </button>
@@ -534,7 +537,7 @@ export function OrdersAgendaView() {
                             setSelectedOrderId(order.id);
                             setOpenInEditMode(true);
                           }}
-                          className="rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[#D4AF37] hover:bg-[#D4AF37]/30 font-semibold px-2.5 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer transition shadow-sm"
+                          className="rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[#D4AF37] hover:bg-[#D4AF37]/30 font-semibold px-3 py-2 sm:py-1.5 text-xs inline-flex items-center justify-center gap-1 cursor-pointer oneui-press shadow-sm"
                           title="Editar todos los datos del pedido"
                         >
                           <Pencil className="w-3.5 h-3.5" /> Editar
@@ -546,7 +549,7 @@ export function OrdersAgendaView() {
                         <button
                           type="button"
                           onClick={() => setOrderToDelete(order)}
-                          className="rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 hover:bg-red-500/20 font-semibold px-2.5 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer transition"
+                          className="rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 hover:bg-red-500/20 font-semibold px-3 py-2 sm:py-1.5 text-xs inline-flex items-center justify-center gap-1 cursor-pointer oneui-press"
                           title="Eliminar pedido permanentemente"
                         >
                           <Trash2 className="w-3.5 h-3.5" /> Eliminar
@@ -559,7 +562,7 @@ export function OrdersAgendaView() {
                           setSelectedOrderId(order.id);
                           setOpenInEditMode(false);
                         }}
-                        className="rounded-lg bg-white/5 border border-white/15 text-[#F7F5F0] hover:bg-white/10 font-semibold px-2.5 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer transition"
+                        className="rounded-2xl bg-white/5 border border-white/15 text-[#F7F5F0] hover:bg-white/10 font-semibold px-3 py-2 sm:py-1.5 text-xs inline-flex items-center justify-center gap-1 cursor-pointer oneui-press"
                       >
                         <Eye className="w-3.5 h-3.5 text-[#D4AF37]" /> Administrar
                       </button>

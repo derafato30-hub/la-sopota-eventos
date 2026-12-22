@@ -24,6 +24,61 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Samsung One UI + Glassmorphism Utilities */
+  @keyframes oneui-fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .oneui-enter {
+    animation: oneui-fade-up 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .oneui-glass {
+    background: rgba(30, 28, 25, 0.72);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.07),
+      0 12px 30px -10px rgba(0, 0, 0, 0.55);
+  }
+
+  .oneui-glass-gold {
+    background: linear-gradient(145deg, rgba(212, 175, 55, 0.14), rgba(30, 28, 25, 0.78));
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(212, 175, 55, 0.34);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 12px 30px -10px rgba(0, 0, 0, 0.55);
+  }
+
+  .oneui-press {
+    transition:
+      transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.2s ease,
+      background-color 0.2s ease;
+  }
+
+  .oneui-press:active {
+    transform: scale(0.965);
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
 }
 
 /* Impresión dual para Comandas KDS (80mm térmica y Carta/A4) */
