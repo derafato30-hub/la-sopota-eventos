@@ -57,7 +57,7 @@ export function explodeChristmasComboToKdsUnits(params: ExplodeComboParams): Kds
         eventDate: params.eventDate,
         eventTime: params.eventTime,
         unitKey,
-        unitLabel,
+        unitLabel: `${unitLabel} (COMBO)`,
         traySizeLabel: sizeLabel,
         category,
         trayIndex: i,
