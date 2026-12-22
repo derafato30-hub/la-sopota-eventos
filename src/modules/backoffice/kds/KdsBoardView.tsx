@@ -60,7 +60,7 @@ const STATION_META: Array<{
   },
   {
     id: 'bakery_extras',
-    label: 'Panecillos, Personales y Extras',
+    label: 'Panecillos, Personales y Pedidos Especiales',
     categories: ['extra', 'personal'],
     badgeCls: 'bg-yellow-500/15 text-yellow-200 border-yellow-500/30',
   },

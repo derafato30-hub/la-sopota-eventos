@@ -64,6 +64,27 @@ const STORAGE_ORDERS_KEY = 'lasopota_orders_v2';
 const STORAGE_PAYMENTS_KEY = 'lasopota_payments_v2';
 const STORAGE_KDS_KEY = 'lasopota_kds_v2';
 
+function inferKdsCategoryFromName(name: string): KdsProductionUnit['category'] {
+  const n = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  if (n.includes('arroz')) return 'arroz';
+  if (n.includes('pierna') || n.includes('lomo') || n.includes('costilla') || n.includes('cerdo') || n.includes('res') || n.includes('carne')) {
+    return 'carne';
+  }
+  if (n.includes('pollo') || n.includes('pavo') || n.includes('ave')) return 'ave';
+  if (n.includes('pure') || n.includes('papa') || n.includes('vegetal') || n.includes('brocoli') || n.includes('hongo')) {
+    return 'papa_vegetal';
+  }
+  if (n.includes('ensalada')) return 'ensalada';
+  if (n.includes('pupusa')) return 'pupusas';
+  if (n.includes('taco') || n.includes('gringa')) return 'taqueada';
+  if (n.includes('boquita')) return 'boquita';
+  return 'extra';
+}
+
 function buildKdsUnitsForOrder(order: OpsOrder): KdsProductionUnit[] {
   const units: KdsProductionUnit[] = [];
   let counter = 1;
@@ -112,7 +133,7 @@ function buildKdsUnitsForOrder(order: OpsOrder): KdsProductionUnit[] {
               ? item.name.toLowerCase().includes('pupusa')
                 ? 'pupusas'
                 : 'taqueada'
-              : 'extra';
+              : inferKdsCategoryFromName(item.name);
 
     const sizeLabel =
       item.categoryKind === 'boquita'
