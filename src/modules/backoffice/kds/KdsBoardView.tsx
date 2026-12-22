@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Printer,
@@ -14,7 +14,13 @@ import {
   MapPin,
   Clock,
   ChevronRight,
+  PlayCircle,
 } from 'lucide-react';
+import {
+  KitchenTutorialOverlay,
+  type KitchenTourStep,
+  type TourTargetId,
+} from './KitchenTutorialOverlay';
 import { buildKdsTraySummary } from '@/lib/kitchen-batching';
 import type { KdsProductionUnit, KdsUnitCategory } from '@/types/domain';
 import { Can } from '../auth/Can';
@@ -89,6 +95,20 @@ export function KdsBoardView() {
   const [printFormat, setPrintFormat] = useState<PrintFormat>('letter_a4');
   const [largeText, setLargeText] = useState(false);
   const [undoToast, setUndoToast] = useState<{ unitId: string; label: string } | null>(null);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [activeTourTarget, setActiveTourTarget] = useState<TourTargetId | null>(null);
+
+  const handleTourStepChange = useCallback((step: KitchenTourStep) => {
+    setActiveTourTarget(step.target);
+    if (step.requiredView) {
+      setViewMode(step.requiredView);
+    }
+  }, []);
+
+  const tourRing = (target: TourTargetId) =>
+    tourOpen && activeTourTarget === target
+      ? 'ring-2 ring-[#D4AF37] ring-offset-2 ring-offset-[#141311] rounded-2xl transition-all duration-300'
+      : '';
 
   // Fechas disponibles ordenadas cronológicamente
   const availableDates = useMemo(
@@ -246,16 +266,29 @@ export function KdsBoardView() {
   return (
     <div className="space-y-5">
       {/* 1. Cabecera Clara de Cocina */}
-      <div className="rounded-2xl border border-white/10 bg-[#1E1C19] p-4 sm:p-5 space-y-4">
+      <div
+        data-kds-tour="header"
+        className={`rounded-2xl border border-white/10 bg-[#1E1C19] p-4 sm:p-5 space-y-4 ${tourRing('header')}`}
+      >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
               <ChefHat className="w-5 h-5 text-[#D4AF37]" />
             </div>
             <div>
-              <h1 className="font-serif text-xl sm:text-2xl font-semibold">
-                Tablero de Cocina y Empaque
-              </h1>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="font-serif text-xl sm:text-2xl font-semibold">
+                  Tablero de Cocina y Empaque
+                </h1>
+                <button
+                  type="button"
+                  onClick={() => setTourOpen(true)}
+                  className="rounded-full border border-[#D4AF37]/45 bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] px-3 py-1 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <PlayCircle className="w-3.5 h-3.5" />
+                  Tutorial con Voz
+                </button>
+              </div>
               <p className="text-xs text-[#A69F92] mt-0.5">
                 Cambia entre <strong>Por Pedido</strong> (para armar cada entrega) y{' '}
                 <strong>Qué Cocinar</strong> (totales por platillo).
@@ -287,7 +320,10 @@ export function KdsBoardView() {
         </div>
 
         {/* Selector de Fechas en Píldoras */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+        <div
+          data-kds-tour="dates"
+          className={`flex flex-wrap items-center gap-2 pt-2 border-t border-white/10 p-1 ${tourRing('dates')}`}
+        >
           <span className="inline-flex items-center gap-1.5 text-xs text-[#A69F92] mr-1">
             <CalendarDays className="w-3.5 h-3.5 text-[#D4AF37]" />
             Fecha:
@@ -397,7 +433,10 @@ export function KdsBoardView() {
             </div>
 
             {/* Imprimir + Zoom */}
-            <div className="flex items-center gap-1.5">
+            <div
+              data-kds-tour="print"
+              className={`flex items-center gap-1.5 p-0.5 ${tourRing('print')}`}
+            >
               <select
                 value={printFormat}
                 onChange={(e) => setPrintFormat(e.target.value as PrintFormat)}
@@ -450,7 +489,7 @@ export function KdsBoardView() {
       {/* MODO 1: VISTA POR PEDIDO (ARMADO Y EMPAQUE)                           */}
       {/* ===================================================================== */}
       {viewMode === 'by_order' && (
-        <>
+        <div data-kds-tour="board_orders" className={tourRing('board_orders')}>
           {orderGroups.length === 0 ? (
             <div className="rounded-2xl border border-white/10 bg-[#1E1C19] p-12 text-center space-y-2">
               <ChefHat className="w-10 h-10 text-[#D4AF37]/40 mx-auto" />
@@ -612,14 +651,17 @@ export function KdsBoardView() {
               })}
             </div>
           )}
-        </>
+        </div>
       )}
 
       {/* ===================================================================== */}
       {/* MODO 2: QUÉ COCINAR EN TOTAL (POR ESTACIÓN Y PLATILLO)                */}
       {/* ===================================================================== */}
       {viewMode === 'by_dish' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div
+          data-kds-tour="board_dishes"
+          className={`grid grid-cols-1 lg:grid-cols-12 gap-5 items-start ${tourRing('board_dishes')}`}
+        >
           {/* Lista agrupada por estación */}
           <div className={`${selectedDishKey ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-5`}>
             {dishSummaries.length === 0 ? (
@@ -824,6 +866,15 @@ export function KdsBoardView() {
           </button>
         </div>
       )}
+      {/* Tutorial Interactivo con Voz Narrada */}
+      <KitchenTutorialOverlay
+        open={tourOpen}
+        onClose={() => {
+          setTourOpen(false);
+          setActiveTourTarget(null);
+        }}
+        onStepChange={handleTourStepChange}
+      />
     </div>
   );
 }
