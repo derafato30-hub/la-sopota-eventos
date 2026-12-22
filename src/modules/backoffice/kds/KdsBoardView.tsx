@@ -675,13 +675,26 @@ export function KdsBoardView() {
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <p
-                                className={`font-bold leading-snug ${
-                                  largeText ? 'text-base' : 'text-sm'
-                                } text-[#F7F5F0]`}
-                              >
-                                {card.unitLabel}
-                              </p>
+                              <div className="min-w-0">
+                                {station.id === 'specials' && (
+                                  <p className="text-[11px] font-extrabold uppercase tracking-wide text-[#D4AF37] mb-0.5 truncate">
+                                    {Array.from(
+                                      new Set(
+                                        dayUnits
+                                          .filter((u) => u.unitKey === card.unitKey)
+                                          .map((u) => `${u.customerName} · ${u.eventTime}`),
+                                      ),
+                                    ).join(', ')}
+                                  </p>
+                                )}
+                                <p
+                                  className={`font-bold leading-snug ${
+                                    largeText ? 'text-base' : 'text-sm'
+                                  } text-[#F7F5F0]`}
+                                >
+                                  {card.unitLabel}
+                                </p>
+                              </div>
                               <ChevronRight
                                 className={`w-4 h-4 shrink-0 text-[#D4AF37] transition-transform ${
                                   active ? 'rotate-90' : ''

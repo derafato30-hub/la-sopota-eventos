@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { explodeChristmasComboToKdsUnits } from '@/lib/kitchen-batching';
 import { roundMoney } from '@/lib/pricing';
 import { supabase } from '@/lib/supabase';
+import { useQuotesStore } from '../quotes/quotesStore';
 import type {
   EventType,
   KdsProductionUnit,
@@ -176,21 +177,55 @@ function buildKdsUnitsForOrder(order: OpsOrder): KdsProductionUnit[] {
   }
 
   if (units.length === 0) {
-    units.push({
-      id: `${order.id}-u-1`,
-      orderId: order.id,
-      orderCode: order.orderCode,
-      customerName: order.customerName,
-      eventDate: order.eventDate,
-      eventTime: order.eventTime,
-      unitKey: `especial__${order.orderCode.toLowerCase()}`,
-      unitLabel: order.notes?.trim() || 'Pedido Especial',
-      traySizeLabel: order.guestCount ? `${order.guestCount} personas` : 'Especial',
-      category: 'especial',
-      trayIndex: 1,
-      trayTotalForItem: 1,
-      isServed: false,
-    });
+    // Si es un pedido convertido desde cotización sin order_items en DB, recuperar ítems desde useQuotesStore
+    const quoteMatch = order.notes?.match(/#(COT-\d{4}-\d{4})/i);
+    const matchedQuote = quoteMatch
+      ? useQuotesStore.getState().quotes.find(
+          (q) => q.quoteCode.toUpperCase() === quoteMatch[1].toUpperCase(),
+        )
+      : undefined;
+
+    if (matchedQuote && matchedQuote.items.length > 0) {
+      for (const qi of matchedQuote.items) {
+        const trayCount = Math.max(1, Math.floor(qi.quantity));
+        const label = qi.description
+          ? `${qi.customName} (${qi.description})`
+          : qi.customName;
+        for (let i = 1; i <= trayCount; i += 1) {
+          units.push({
+            id: `${order.id}-u-${counter++}`,
+            orderId: order.id,
+            orderCode: order.orderCode,
+            customerName: order.customerName,
+            eventDate: order.eventDate,
+            eventTime: order.eventTime,
+            unitKey: `especial__${order.orderCode.toLowerCase()}__${qi.id}`,
+            unitLabel: label,
+            traySizeLabel: `${qi.quantity} ${qi.pricingUnit}`,
+            category: 'especial',
+            trayIndex: i,
+            trayTotalForItem: trayCount,
+            isServed: false,
+          });
+        }
+      }
+    } else {
+      units.push({
+        id: `${order.id}-u-1`,
+        orderId: order.id,
+        orderCode: order.orderCode,
+        customerName: order.customerName,
+        eventDate: order.eventDate,
+        eventTime: order.eventTime,
+        unitKey: `especial__${order.orderCode.toLowerCase()}`,
+        unitLabel: order.notes?.trim() || 'Pedido Especial',
+        traySizeLabel: order.guestCount ? `${order.guestCount} personas` : 'Especial',
+        category: 'especial',
+        trayIndex: 1,
+        trayTotalForItem: 1,
+        isServed: false,
+      });
+    }
   }
 
   return units;
