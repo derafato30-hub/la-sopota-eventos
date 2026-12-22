@@ -1027,7 +1027,7 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
 
     const updatedOrders = state.orders.map((o) => (o.id === orderId ? updatedOrder : o));
 
-    // Si cambió fecha, hora o nombre del cliente, mantener sincronizado el tablero de cocina KDS
+    // Si cambiaron los ítems, reconstruir unidades KDS conservando el estado servido previo
     let updatedKds = state.kdsUnits;
     const isKitchenActive =
       updatedOrder.status === 'approved' ||
@@ -1035,10 +1035,21 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
       updatedOrder.status === 'in_preparation' ||
       updatedOrder.status === 'ready';
 
-    if (isKitchenActive && !updatedKds.some((u) => u.orderId === orderId)) {
-      updatedKds = [...updatedKds, ...buildKdsUnitsForOrder(updatedOrder)];
-    } else if (!isKitchenActive) {
+    if (!isKitchenActive) {
       updatedKds = updatedKds.filter((u) => u.orderId !== orderId);
+    } else if (updates.items) {
+      const prevServedById = new Map(
+        state.kdsUnits
+          .filter((u) => u.orderId === orderId)
+          .map((u) => [u.id, { isServed: u.isServed, servedAt: u.servedAt }]),
+      );
+      const rebuiltForOrder = buildKdsUnitsForOrder(updatedOrder).map((u) => {
+        const prev = prevServedById.get(u.id);
+        return prev ? { ...u, isServed: prev.isServed, servedAt: prev.servedAt } : u;
+      });
+      updatedKds = [...updatedKds.filter((u) => u.orderId !== orderId), ...rebuiltForOrder];
+    } else if (!updatedKds.some((u) => u.orderId === orderId)) {
+      updatedKds = [...updatedKds, ...buildKdsUnitsForOrder(updatedOrder)];
     } else if (updates.eventDate || updates.eventTime || updates.customerName) {
       updatedKds = state.kdsUnits.map((u) => {
         if (u.orderId !== orderId) return u;
@@ -1068,6 +1079,7 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
             has_catering_mobilization: updatedOrder.hasCateringMobilization,
             event_location_notes: updatedOrder.locationNotes ?? null,
             status: updatedOrder.status,
+            subtotal: updatedOrder.totalAmount,
             total_amount: updatedOrder.totalAmount,
             balance_due: updatedOrder.balanceDue,
             payment_status: updatedOrder.paymentStatus,
@@ -1076,6 +1088,38 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
           .eq('id', orderId);
         if (error) {
           set({ syncError: `No se pudo guardar la edición en Supabase: ${error.message}` });
+          return;
+        }
+
+        if (updates.items) {
+          const { error: delItemsErr } = await supabase
+            .from('order_items')
+            .delete()
+            .eq('order_id', orderId);
+          if (delItemsErr) {
+            set({ syncError: `No se pudieron actualizar los ítems en Supabase: ${delItemsErr.message}` });
+            return;
+          }
+          if (updatedOrder.items.length > 0) {
+            const itemsPayload = updatedOrder.items.map((it, idx) => ({
+              order_id: orderId,
+              item_name_snapshot: it.name,
+              item_kind: it.categoryKind,
+              servings_pax: it.servingsPax ?? null,
+              quantity: it.quantity,
+              unit_price: it.unitPrice,
+              surcharge_total: it.surchargePerUnit ?? 0,
+              line_total: it.lineTotal,
+              notes: JSON.stringify(it),
+              sort_order: idx,
+            }));
+            const { error: insItemsErr } = await supabase
+              .from('order_items')
+              .insert(itemsPayload);
+            if (insItemsErr) {
+              set({ syncError: `No se pudieron guardar los nuevos ítems en Supabase: ${insItemsErr.message}` });
+            }
+          }
         }
       })();
     }

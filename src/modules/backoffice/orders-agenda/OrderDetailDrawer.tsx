@@ -18,8 +18,12 @@ import {
   Calendar,
   Clock,
   DollarSign,
+  Plus,
+  Minus,
 } from 'lucide-react';
-import { formatLempiras } from '@/lib/pricing';
+import { calculateTorrejasPricing, formatLempiras, roundMoney, TORREJAS_SKU } from '@/lib/pricing';
+import { useDynamicCatalogStore } from '@/lib/dynamicCatalogStore';
+import type { CartItem } from '@/modules/ordering/store/cartStore';
 import { buildAdminDecisionWhatsAppMessage, buildWhatsAppUrl } from '@/lib/whatsapp';
 import type { EventType, OrderStatus, PaymentMethod } from '@/types/domain';
 import { useAuth } from '../auth/AuthContext';
@@ -63,7 +67,16 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
   const [editMobilization, setEditMobilization] = useState(order.hasCateringMobilization);
   const [editLocation, setEditLocation] = useState(order.locationNotes ?? '');
   const [editNotes, setEditNotes] = useState(order.notes ?? '');
+  const [editItems, setEditItems] = useState<CartItem[]>(order.items);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+
+  const catalogProducts = useDynamicCatalogStore((s) => s.products);
+  const [selectedAddSku, setSelectedAddSku] = useState<string>(() => catalogProducts[0]?.sku ?? '');
+  const [addCatalogQty, setAddCatalogQty] = useState('1');
+  const [showCustomAdd, setShowCustomAdd] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customQty, setCustomQty] = useState('1');
+  const [customPrice, setCustomPrice] = useState('');
 
   // Estados de Confirmación para Cancelar o Eliminar
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -133,6 +146,110 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
     setShowPayForm(false);
   };
 
+  const applyEditedItems = (nextItems: CartItem[]) => {
+    setEditItems(nextItems);
+    const sum = roundMoney(nextItems.reduce((acc, it) => acc + it.lineTotal, 0));
+    if (nextItems.length > 0) {
+      setEditTotal(String(sum));
+    }
+  };
+
+  const handleUpdateEditItem = (id: string, patch: { quantity?: number; unitPrice?: number }) => {
+    const next = editItems.map((it) => {
+      if (it.id !== id) return it;
+      const qty = Math.max(1, patch.quantity ?? it.quantity);
+      if (it.sku === TORREJAS_SKU && patch.unitPrice === undefined) {
+        const t = calculateTorrejasPricing(qty);
+        return {
+          ...it,
+          quantity: qty,
+          unitPrice: t.effectiveUnitPrice,
+          lineTotal: t.lineTotal,
+          details: [t.tierLabel],
+        };
+      }
+      const unitP = Math.max(0, patch.unitPrice ?? it.unitPrice);
+      const lineTotal = roundMoney((unitP + (it.surchargePerUnit ?? 0)) * qty);
+      return { ...it, quantity: qty, unitPrice: unitP, lineTotal };
+    });
+    applyEditedItems(next);
+  };
+
+  const handleRemoveEditItem = (id: string) => {
+    applyEditedItems(editItems.filter((it) => it.id !== id));
+  };
+
+  const handleAddCatalogItem = () => {
+    const prod = catalogProducts.find((p) => p.sku === selectedAddSku);
+    if (!prod) return;
+    const qty = Math.max(1, parseInt(addCatalogQty, 10) || 1);
+
+    const categoryKind: CartItem['categoryKind'] =
+      prod.menuSlug === 'boquitas-navidenas'
+        ? 'boquita'
+        : prod.menuSlug === 'corporativos'
+          ? 'corporate_package'
+          : prod.menuSlug === 'eventos-casuales'
+            ? 'casual_plate'
+            : prod.groupLabel === 'Cenas Personales'
+              ? 'christmas_personal'
+              : 'christmas_alacarte';
+
+    let unitPrice = prod.price;
+    let lineTotal = roundMoney(prod.price * qty);
+    let details: string[] = ['Agregado al editar pedido'];
+
+    if (prod.sku === TORREJAS_SKU) {
+      const t = calculateTorrejasPricing(qty, prod.price);
+      unitPrice = t.effectiveUnitPrice;
+      lineTotal = t.lineTotal;
+      details = [t.tierLabel];
+    }
+
+    const newItem: CartItem = {
+      id: `edit-add-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sku: prod.sku,
+      menuSlug: prod.menuSlug,
+      eventType: editEventType,
+      categoryKind,
+      name: prod.name,
+      details,
+      quantity: qty,
+      unitPrice,
+      servingsPax: prod.servingsPax,
+      lineTotal,
+    };
+
+    applyEditedItems([...editItems, newItem]);
+    setAddCatalogQty('1');
+  };
+
+  const handleAddCustomItem = () => {
+    const name = customName.trim();
+    const qty = Math.max(1, parseInt(customQty, 10) || 1);
+    const price = Math.max(0, parseFloat(customPrice) || 0);
+    if (!name) return;
+
+    const newItem: CartItem = {
+      id: `edit-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sku: `CUSTOM-EDIT-${Date.now()}`,
+      menuSlug: editEventType,
+      eventType: editEventType,
+      categoryKind: 'christmas_alacarte',
+      name,
+      details: ['Agregado manualmente al pedido'],
+      quantity: qty,
+      unitPrice: price,
+      lineTotal: roundMoney(qty * price),
+    };
+
+    applyEditedItems([...editItems, newItem]);
+    setCustomName('');
+    setCustomQty('1');
+    setCustomPrice('');
+    setShowCustomAdd(false);
+  };
+
   const handleSaveOrderEdits = (e: FormEvent) => {
     e.preventDefault();
     const parsedGuests = editGuests.trim() ? parseInt(editGuests.trim(), 10) : undefined;
@@ -150,6 +267,7 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
       hasCateringMobilization: editMobilization,
       locationNotes: editMobilization ? editLocation.trim() : undefined,
       notes: editNotes.trim() || undefined,
+      items: editItems,
     });
 
     setSaveSuccessMsg('¡Cambios guardados con éxito!');
@@ -478,6 +596,161 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
                 value={editNotes}
                 onChange={(e) => setEditNotes(e.target.value)}
               />
+
+              {/* Editor de Platillos / Ítems del Pedido */}
+              <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#D4AF37]">
+                    Platillos / Ítems del Pedido ({editItems.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomAdd((v) => !v)}
+                    className="text-[11px] font-semibold text-[#D4AF37] hover:underline cursor-pointer"
+                  >
+                    {showCustomAdd ? 'Cerrar ítem libre' : '+ Ítem libre personalizado'}
+                  </button>
+                </div>
+
+                {/* Lista de ítems actuales */}
+                {editItems.length > 0 && (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {editItems.map((it) => (
+                      <div
+                        key={it.id}
+                        className="rounded-xl border border-white/10 bg-[#141311] p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-[#F7F5F0] truncate">{it.name}</p>
+                          <p className="text-[11px] text-[#A69F92] tabular-nums">
+                            Subtotal: <strong className="text-[#D4AF37]">{formatLempiras(it.lineTotal)}</strong>
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="inline-flex items-center rounded-lg border border-white/10 bg-[#1E1C19]">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateEditItem(it.id, { quantity: it.quantity - 1 })}
+                              className="p-1 text-[#A69F92] hover:text-white cursor-pointer"
+                              aria-label="Restar cantidad"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="px-2 font-bold tabular-nums">{it.quantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateEditItem(it.id, { quantity: it.quantity + 1 })}
+                              className="p-1 text-[#A69F92] hover:text-white cursor-pointer"
+                              aria-label="Sumar cantidad"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={it.unitPrice}
+                            onChange={(e) =>
+                              handleUpdateEditItem(it.id, {
+                                unitPrice: Math.max(0, parseFloat(e.target.value) || 0),
+                              })
+                            }
+                            title="Precio unitario (L.)"
+                            className="w-20 rounded-lg bg-[#1E1C19] border border-white/10 px-2 py-1 text-xs text-right font-semibold text-[#D4AF37] tabular-nums"
+                          />
+
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveEditItem(it.id)}
+                            title="Quitar ítem"
+                            className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Agregar rápido desde Catálogo */}
+                <div className="pt-2 border-t border-white/10 space-y-2">
+                  <label className="block text-[10px] uppercase tracking-wider text-[#A69F92] font-semibold">
+                    Agregar plato del catálogo al pedido
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={selectedAddSku}
+                      onChange={(e) => setSelectedAddSku(e.target.value)}
+                      className="flex-1 rounded-xl bg-[#141311] border border-white/15 px-2.5 py-2 text-xs text-[#F7F5F0]"
+                    >
+                      {catalogProducts.map((p) => (
+                        <option key={p.sku} value={p.sku}>
+                          {p.name} ({formatLempiras(p.price)})
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        value={addCatalogQty}
+                        onChange={(e) => setAddCatalogQty(e.target.value)}
+                        className="w-16 rounded-xl bg-[#141311] border border-white/15 px-2.5 py-2 text-xs text-center font-bold tabular-nums"
+                        title="Cantidad"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddCatalogItem}
+                        className="rounded-xl bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 border border-[#D4AF37]/50 text-[#D4AF37] font-bold px-3 py-2 text-xs inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Agregar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Agregar ítem libre */}
+                {showCustomAdd && (
+                  <div className="pt-2 border-t border-white/10 grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <input
+                      type="text"
+                      value={customName}
+                      onChange={(e) => setCustomName(e.target.value)}
+                      placeholder="Nombre del platillo o extra..."
+                      className="sm:col-span-6 rounded-xl bg-[#141311] border border-white/15 px-2.5 py-2 text-xs text-[#F7F5F0]"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      value={customQty}
+                      onChange={(e) => setCustomQty(e.target.value)}
+                      placeholder="Cant."
+                      className="sm:col-span-2 rounded-xl bg-[#141311] border border-white/15 px-2.5 py-2 text-xs text-center tabular-nums"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={customPrice}
+                      onChange={(e) => setCustomPrice(e.target.value)}
+                      placeholder="Precio L."
+                      className="sm:col-span-2 rounded-xl bg-[#141311] border border-white/15 px-2.5 py-2 text-xs text-right tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomItem}
+                      className="sm:col-span-2 rounded-xl bg-[#D4AF37] text-[#141311] font-bold px-2.5 py-2 text-xs cursor-pointer"
+                    >
+                      Sumar
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
                 <button

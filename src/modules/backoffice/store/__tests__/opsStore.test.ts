@@ -210,4 +210,47 @@ describe('Operación Pilar 3 (opsStore) — Pagos Flexibles, KDS y Sandbox', () 
     expect(updated.status).toBe('approved');
     expect(useOpsStore.getState().kdsUnits.some((u) => u.orderId === order.id)).toBe(true);
   });
+
+  it('al agregar un ítem adicional a un pedido existente actualiza total, saldo y Cocina KDS', () => {
+    const order = useOpsStore.getState().createManualOrder({
+      customerName: 'Clienta Agrega Torrejas',
+      customerPhone: '9600-1122',
+      eventType: 'seasonal',
+      eventDate: '2026-12-24',
+      eventTime: '17:00',
+      hasCateringMobilization: false,
+      itemDescription: 'Combo Nochebuena Clásica',
+      totalAmount: 840,
+      isTestOrder: true,
+    });
+
+    useOpsStore.getState().updateOrder(order.id, {
+      totalAmount: 1020,
+      items: [
+        ...order.items,
+        {
+          id: 'added-torrejas',
+          sku: 'BOQ-TORREJAS',
+          menuSlug: 'boquitas-navidenas',
+          eventType: 'boquitas',
+          categoryKind: 'boquita',
+          name: 'Torrejas',
+          details: ['L. 30 c/u'],
+          quantity: 6,
+          unitPrice: 30,
+          lineTotal: 180,
+        },
+      ],
+    });
+
+    const updated = useOpsStore.getState().orders.find((o) => o.id === order.id)!;
+    expect(updated.totalAmount).toBe(1020);
+    expect(updated.balanceDue).toBe(1020);
+    expect(updated.items).toHaveLength(2);
+    expect(
+      useOpsStore
+        .getState()
+        .kdsUnits.some((u) => u.orderId === order.id && u.category === 'boquita' && u.unitLabel.includes('Torrejas')),
+    ).toBe(true);
+  });
 });
