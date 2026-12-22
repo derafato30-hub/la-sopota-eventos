@@ -148,11 +148,12 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
   };
 
   const applyEditedItems = (nextItems: CartItem[]) => {
+    const prevSum = roundMoney(editItems.reduce((acc, it) => acc + it.lineTotal, 0));
+    const nextSum = roundMoney(nextItems.reduce((acc, it) => acc + it.lineTotal, 0));
+    const delta = roundMoney(nextSum - prevSum);
     setEditItems(nextItems);
-    const sum = roundMoney(nextItems.reduce((acc, it) => acc + it.lineTotal, 0));
-    if (nextItems.length > 0) {
-      setEditTotal(String(sum));
-    }
+    const curTotal = parseFloat(editTotal) || 0;
+    setEditTotal(String(roundMoney(Math.max(0, curTotal + delta))));
   };
 
   const handleUpdateEditItem = (id: string, patch: { quantity?: number; unitPrice?: number }) => {
@@ -555,7 +556,7 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <GlassInput
-                  label="Total acordado (L.)"
+                  label="Total (L.)"
                   type="number"
                   min={0}
                   step="0.01"
@@ -714,11 +715,11 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
                   <label className="block text-[10px] uppercase tracking-wider text-[#A69F92] font-semibold">
                     Agregar plato del catálogo al pedido
                   </label>
-                  <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="space-y-2">
                     <select
                       value={selectedAddSku}
                       onChange={(e) => setSelectedAddSku(e.target.value)}
-                      className="flex-1 rounded-xl bg-[#141311] border border-white/15 px-2.5 py-2 text-xs text-[#F7F5F0]"
+                      className="w-full min-w-0 rounded-xl bg-[#141311] border border-white/15 px-2.5 py-2 text-xs text-[#F7F5F0]"
                     >
                       {catalogProducts.map((p) => (
                         <option key={p.sku} value={p.sku}>
@@ -726,22 +727,25 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
                         </option>
                       ))}
                     </select>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        min={1}
-                        value={addCatalogQty}
-                        onChange={(e) => setAddCatalogQty(e.target.value)}
-                        className="w-16 rounded-xl bg-[#141311] border border-white/15 px-2.5 py-2 text-xs text-center font-bold tabular-nums"
-                        title="Cantidad"
-                      />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-[#A69F92]">Cant.:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={addCatalogQty}
+                          onChange={(e) => setAddCatalogQty(e.target.value)}
+                          className="w-20 rounded-xl bg-[#141311] border border-white/15 px-2.5 py-2 text-xs text-center font-bold tabular-nums"
+                          title="Cantidad"
+                        />
+                      </div>
                       <button
                         type="button"
                         onClick={handleAddCatalogItem}
-                        className="rounded-xl bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 border border-[#D4AF37]/50 text-[#D4AF37] font-bold px-3 py-2 text-xs inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        className="rounded-xl bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 border border-[#D4AF37]/50 text-[#D4AF37] font-bold px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        Agregar
+                        Agregar al Pedido
                       </button>
                     </div>
                   </div>
