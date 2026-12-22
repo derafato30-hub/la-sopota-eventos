@@ -123,6 +123,7 @@ function buildKdsUnitsForOrder(order: OpsOrder): KdsProductionUnit[] {
       : Math.max(1, Math.floor(item.quantity));
 
     const isFromQuote = item.sku.startsWith('CUSTOM-') || item.sku.startsWith('QUOTE-ITEM-');
+    const inferred = inferKdsCategoryFromName(item.name);
     const category: KdsProductionUnit['category'] =
       isFromQuote
         ? 'especial'
@@ -136,7 +137,9 @@ function buildKdsUnitsForOrder(order: OpsOrder): KdsProductionUnit[] {
                 ? item.name.toLowerCase().includes('pupusa')
                   ? 'pupusas'
                   : 'taqueada'
-                : inferKdsCategoryFromName(item.name);
+                : order.eventType === 'custom' && inferred === 'extra'
+                  ? 'especial'
+                  : inferred;
 
     const sizeLabel =
       item.categoryKind === 'boquita'
@@ -170,6 +173,24 @@ function buildKdsUnitsForOrder(order: OpsOrder): KdsProductionUnit[] {
         isServed: false,
       });
     }
+  }
+
+  if (units.length === 0) {
+    units.push({
+      id: `${order.id}-u-1`,
+      orderId: order.id,
+      orderCode: order.orderCode,
+      customerName: order.customerName,
+      eventDate: order.eventDate,
+      eventTime: order.eventTime,
+      unitKey: `especial__${order.orderCode.toLowerCase()}`,
+      unitLabel: order.notes?.trim() || 'Pedido Especial',
+      traySizeLabel: order.guestCount ? `${order.guestCount} personas` : 'Especial',
+      category: 'especial',
+      trayIndex: 1,
+      trayTotalForItem: 1,
+      isServed: false,
+    });
   }
 
   return units;
@@ -973,7 +994,17 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
 
     // Si cambió fecha, hora o nombre del cliente, mantener sincronizado el tablero de cocina KDS
     let updatedKds = state.kdsUnits;
-    if (updates.eventDate || updates.eventTime || updates.customerName) {
+    const isKitchenActive =
+      updatedOrder.status === 'approved' ||
+      updatedOrder.status === 'confirmed' ||
+      updatedOrder.status === 'in_preparation' ||
+      updatedOrder.status === 'ready';
+
+    if (isKitchenActive && !updatedKds.some((u) => u.orderId === orderId)) {
+      updatedKds = [...updatedKds, ...buildKdsUnitsForOrder(updatedOrder)];
+    } else if (!isKitchenActive) {
+      updatedKds = updatedKds.filter((u) => u.orderId !== orderId);
+    } else if (updates.eventDate || updates.eventTime || updates.customerName) {
       updatedKds = state.kdsUnits.map((u) => {
         if (u.orderId !== orderId) return u;
         return {
