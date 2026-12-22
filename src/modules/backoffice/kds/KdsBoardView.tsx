@@ -60,9 +60,15 @@ const STATION_META: Array<{
   },
   {
     id: 'bakery_extras',
-    label: 'Panecillos, Personales y Pedidos Especiales',
+    label: 'Panecillos y Bandejas Personales',
     categories: ['extra', 'personal'],
     badgeCls: 'bg-yellow-500/15 text-yellow-200 border-yellow-500/30',
+  },
+  {
+    id: 'specials',
+    label: 'Especiales (Cotizaciones y Fuera de Menú)',
+    categories: ['especial'],
+    badgeCls: 'bg-purple-500/15 text-purple-300 border-purple-500/35',
   },
   {
     id: 'events',

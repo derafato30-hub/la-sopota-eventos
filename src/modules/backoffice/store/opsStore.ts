@@ -122,18 +122,21 @@ function buildKdsUnitsForOrder(order: OpsOrder): KdsProductionUnit[] {
       ? 1
       : Math.max(1, Math.floor(item.quantity));
 
+    const isFromQuote = item.sku.startsWith('CUSTOM-') || item.sku.startsWith('QUOTE-ITEM-');
     const category: KdsProductionUnit['category'] =
-      item.categoryKind === 'christmas_personal'
-        ? 'personal'
-        : item.categoryKind === 'boquita'
-          ? 'boquita'
-          : item.categoryKind === 'corporate_package'
-            ? 'corporativo'
-            : item.categoryKind === 'casual_plate'
-              ? item.name.toLowerCase().includes('pupusa')
-                ? 'pupusas'
-                : 'taqueada'
-              : inferKdsCategoryFromName(item.name);
+      isFromQuote
+        ? 'especial'
+        : item.categoryKind === 'christmas_personal'
+          ? 'personal'
+          : item.categoryKind === 'boquita'
+            ? 'boquita'
+            : item.categoryKind === 'corporate_package'
+              ? 'corporativo'
+              : item.categoryKind === 'casual_plate'
+                ? item.name.toLowerCase().includes('pupusa')
+                  ? 'pupusas'
+                  : 'taqueada'
+                : inferKdsCategoryFromName(item.name);
 
     const sizeLabel =
       item.categoryKind === 'boquita'

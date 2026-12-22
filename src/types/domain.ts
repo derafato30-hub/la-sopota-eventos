@@ -97,6 +97,7 @@ export type KdsUnitCategory =
   | 'pupusas'
   | 'corporativo'
   | 'extra'
+  | 'especial'
   | 'logistica';
 
 export interface KdsProductionUnit {
