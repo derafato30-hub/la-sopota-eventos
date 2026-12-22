@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus, Minus, Sparkles, ChevronDown, ChevronUp, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { BOQUITAS_CATALOG } from '@/data/fullCatalogData';
 import { useOverlayCatalogItems } from '@/lib/useLiveCatalog';
-import { formatLempiras, validateBoquitasOrder } from '@/lib/pricing';
+import { calculateTorrejasPricing, formatLempiras, TORREJAS_SKU, validateBoquitasOrder } from '@/lib/pricing';
 import { useCartStore } from '../store/cartStore';
 
 interface BoquitasSelectorProps {
@@ -18,9 +18,21 @@ export function BoquitasSelector({ minUnits = 25, compact = false }: BoquitasSel
   const qtyBySku = new Map(
     items.filter((i) => i.categoryKind === 'boquita').map((i) => [i.sku, i.quantity]),
   );
-  const totalUnits = Array.from(qtyBySku.values()).reduce((sum, n) => sum + n, 0);
-  const validation = validateBoquitasOrder(totalUnits, unitPrice, minUnits);
-  const progressPct = Math.min(100, Math.round((totalUnits / minUnits) * 100));
+  const torrejasQty = qtyBySku.get(TORREJAS_SKU) ?? 0;
+  const torrejasCalc = calculateTorrejasPricing(torrejasQty, liveBoquitas.find((b) => b.sku === TORREJAS_SKU)?.price ?? 30);
+
+  const regularUnits = Array.from(qtyBySku.entries())
+    .filter(([sku]) => sku !== TORREJAS_SKU)
+    .reduce((sum, [, n]) => sum + n, 0);
+  const validation = validateBoquitasOrder(regularUnits, unitPrice, minUnits);
+  const combinedSubtotal = validation.subtotal + torrejasCalc.lineTotal;
+  const progressPct = Math.min(100, Math.round((regularUnits / minUnits) * 100));
+
+  const onlyValidTorrejas = regularUnits === 0 && torrejasQty >= 6;
+  const overallValid =
+    (regularUnits === 0 || validation.isValidMinimum) &&
+    (torrejasQty === 0 || torrejasCalc.isValidMinimum) &&
+    (regularUnits > 0 || torrejasQty > 0);
 
   const renderGroup = (group: 'Saladas' | 'Dulces') => {
     const list = liveBoquitas.filter((b) => b.group === group);
@@ -34,18 +46,41 @@ export function BoquitasSelector({ minUnits = 25, compact = false }: BoquitasSel
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {list.map((boq) => {
             const qty = qtyBySku.get(boq.sku) ?? 0;
+            const isTorrejas = boq.sku === TORREJAS_SKU;
+            const tInfo = isTorrejas ? calculateTorrejasPricing(qty, boq.price) : null;
             return (
               <div
                 key={boq.sku}
                 className={`rounded-xl border px-3.5 py-3 flex items-center justify-between gap-2 transition ${
                   qty > 0
-                    ? 'border-[#D4AF37]/60 bg-[#D4AF37]/10'
+                    ? isTorrejas && !tInfo?.isValidMinimum
+                      ? 'border-amber-500/60 bg-amber-500/10'
+                      : 'border-[#D4AF37]/60 bg-[#D4AF37]/10'
                     : 'border-white/10 bg-[#141311]/90'
                 }`}
               >
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-[#F7F5F0]">{boq.name}</p>
-                  <p className="text-xs text-[#A69F92] tabular-nums">{formatLempiras(boq.price)} c/u</p>
+                  {isTorrejas ? (
+                    <div className="text-[11px] text-[#A69F92] space-y-0.5 mt-0.5">
+                      <p className="tabular-nums">
+                        Mín. 6: L. {boq.price} c/u · 12: L. 325 · 13+: L. 27 c/u
+                      </p>
+                      {qty > 0 && tInfo && (
+                        <p
+                          className={`font-semibold tabular-nums ${
+                            tInfo.isValidMinimum ? 'text-[#D4AF37]' : 'text-amber-300'
+                          }`}
+                        >
+                          {tInfo.isValidMinimum
+                            ? `${tInfo.tierLabel} · Total ${formatLempiras(tInfo.lineTotal)}`
+                            : `Faltan ${tInfo.missingUnits} para mínimo de 6`}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#A69F92] tabular-nums">{formatLempiras(boq.price)} c/u</p>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -115,42 +150,53 @@ export function BoquitasSelector({ minUnits = 25, compact = false }: BoquitasSel
         </div>
       )}
 
-      {/* Barra de progreso de mínimo 25 */}
+      {/* Barra de progreso de mínimo 25 (o mínimo 6 en Torrejas) */}
       <div
         className={`rounded-xl border p-4 ${
-          totalUnits === 0
+          regularUnits === 0 && torrejasQty === 0
             ? 'border-white/10 bg-[#1E1C19]'
-            : validation.isValidMinimum
+            : overallValid
               ? 'border-emerald-500/35 bg-emerald-500/10'
               : 'border-amber-500/35 bg-amber-500/10'
         }`}
       >
         <div className="flex items-center justify-between text-xs sm:text-sm font-medium mb-2">
           <span className="inline-flex items-center gap-2">
-            {validation.isValidMinimum ? (
+            {overallValid ? (
               <>
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                ¡Mínimo cumplido! Llevas <strong className="tabular-nums">{totalUnits}</strong> boquitas
+                {onlyValidTorrejas ? (
+                  <>
+                    ¡Mínimo cumplido! Llevas <strong className="tabular-nums">{torrejasQty}</strong> Torrejas
+                  </>
+                ) : (
+                  <>
+                    ¡Mínimo cumplido! Llevas <strong className="tabular-nums">{regularUnits}</strong> boquitas
+                    {torrejasQty > 0 ? ` + ${torrejasQty} Torrejas` : ''}
+                  </>
+                )}
               </>
             ) : (
               <>
                 <AlertTriangle className="w-4 h-4 text-amber-400" />
-                {totalUnits === 0
-                  ? `Elige al menos ${minUnits} boquitas (puedes usar +5 para avanzar rápido)`
-                  : `Llevas ${totalUnits} de ${minUnits} — te faltan ${validation.missingUnits} boquitas`}
+                {torrejasQty > 0 && !torrejasCalc.isValidMinimum
+                  ? `Torrejas: llevas ${torrejasQty} de 6 (faltan ${torrejasCalc.missingUnits})`
+                  : regularUnits === 0
+                    ? `Elige al menos ${minUnits} boquitas (o mín. 6 Torrejas)`
+                    : `Llevas ${regularUnits} de ${minUnits} — te faltan ${validation.missingUnits} boquitas`}
               </>
             )}
           </span>
           <span className="font-bold text-[#D4AF37] tabular-nums">
-            {formatLempiras(validation.subtotal)}
+            {formatLempiras(combinedSubtotal)}
           </span>
         </div>
         <div className="h-2 rounded-full bg-black/40 overflow-hidden">
           <div
             className={`h-full transition-all duration-300 ${
-              validation.isValidMinimum ? 'bg-emerald-400' : 'bg-[#D4AF37]'
+              overallValid ? 'bg-emerald-400' : 'bg-[#D4AF37]'
             }`}
-            style={{ width: `${progressPct}%` }}
+            style={{ width: `${onlyValidTorrejas ? 100 : progressPct}%` }}
           />
         </div>
       </div>

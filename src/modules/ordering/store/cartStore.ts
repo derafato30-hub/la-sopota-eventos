@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { EventType } from '@/types/domain';
-import { roundMoney } from '@/lib/pricing';
+import { calculateTorrejasPricing, roundMoney, TORREJAS_SKU } from '@/lib/pricing';
 
 export interface CartItem {
   id: string;
@@ -77,11 +77,23 @@ export const useCartStore = create<CartState>()(
             return { items: state.items.filter((it) => !(it.sku === sku && it.categoryKind === 'boquita')) };
           }
 
+          const isTorrejas = sku === TORREJAS_SKU;
+          const torrejasCalc = isTorrejas ? calculateTorrejasPricing(cleanQty, unitPrice) : null;
+          const computedUnitPrice = torrejasCalc ? torrejasCalc.effectiveUnitPrice : unitPrice;
+          const computedLineTotal = torrejasCalc ? torrejasCalc.lineTotal : roundMoney(unitPrice * cleanQty);
+          const computedDetails = torrejasCalc ? [torrejasCalc.tierLabel] : [`L. ${unitPrice} c/u`];
+
           if (existing) {
             return {
               items: state.items.map((it) =>
                 it.id === existing.id
-                  ? { ...it, quantity: cleanQty, lineTotal: roundMoney(unitPrice * cleanQty) }
+                  ? {
+                      ...it,
+                      quantity: cleanQty,
+                      unitPrice: computedUnitPrice,
+                      lineTotal: computedLineTotal,
+                      details: computedDetails,
+                    }
                   : it,
               ),
             };
@@ -97,11 +109,11 @@ export const useCartStore = create<CartState>()(
                 eventType: 'boquitas',
                 categoryKind: 'boquita',
                 name,
-                subtitle: 'Boquita Navideña',
-                details: ['L. 20 c/u'],
+                subtitle: isTorrejas ? 'Torrejas (Mín. 6)' : 'Boquita Navideña',
+                details: computedDetails,
                 quantity: cleanQty,
-                unitPrice,
-                lineTotal: roundMoney(unitPrice * cleanQty),
+                unitPrice: computedUnitPrice,
+                lineTotal: computedLineTotal,
               },
             ],
           };
@@ -113,15 +125,24 @@ export const useCartStore = create<CartState>()(
             return { items: state.items.filter((it) => it.id !== id) };
           }
           return {
-            items: state.items.map((it) =>
-              it.id === id
-                ? {
-                    ...it,
-                    quantity,
-                    lineTotal: roundMoney((it.unitPrice + (it.surchargePerUnit ?? 0)) * quantity),
-                  }
-                : it,
-            ),
+            items: state.items.map((it) => {
+              if (it.id !== id) return it;
+              if (it.sku === TORREJAS_SKU) {
+                const t = calculateTorrejasPricing(quantity);
+                return {
+                  ...it,
+                  quantity,
+                  unitPrice: t.effectiveUnitPrice,
+                  lineTotal: t.lineTotal,
+                  details: [t.tierLabel],
+                };
+              }
+              return {
+                ...it,
+                quantity,
+                lineTotal: roundMoney((it.unitPrice + (it.surchargePerUnit ?? 0)) * quantity),
+              };
+            }),
           };
         }),
 

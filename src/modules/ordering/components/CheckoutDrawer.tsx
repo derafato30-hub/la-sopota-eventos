@@ -20,9 +20,11 @@ import { GlassInput, GlassTextarea } from '@/lib/components/GlassInput';
 import { useCartStore } from '../store/cartStore';
 import { useDynamicCatalogStore } from '@/lib/dynamicCatalogStore';
 import {
+  calculateTorrejasPricing,
   evaluateCasualOrderModality,
   formatLempiras,
   isShortNoticeDate,
+  TORREJAS_SKU,
   validateBoquitasOrder,
 } from '@/lib/pricing';
 import { submitPublicOrder, type SubmitOrderResult } from '@/lib/orderService';
@@ -62,11 +64,18 @@ export function CheckoutDrawer({ sourceLandingSlug, utm }: CheckoutDrawerProps) 
   const totalItemsCount = items.reduce((sum, i) => sum + i.quantity, 0);
   const grandTotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
 
+  const torrejasCount = items
+    .filter((i) => i.categoryKind === 'boquita' && i.sku === TORREJAS_SKU)
+    .reduce((sum, i) => sum + i.quantity, 0);
+  const torrejasCheck = calculateTorrejasPricing(torrejasCount);
+  const torrejasInvalid = torrejasCount > 0 && !torrejasCheck.isValidMinimum;
+
   const boquitasCount = items
-    .filter((i) => i.categoryKind === 'boquita')
+    .filter((i) => i.categoryKind === 'boquita' && i.sku !== TORREJAS_SKU)
     .reduce((sum, i) => sum + i.quantity, 0);
   const boquitasCheck = validateBoquitasOrder(boquitasCount, 20, boquitasMin);
-  const boquitasInvalid = boquitasCount > 0 && !boquitasCheck.isValidMinimum;
+  const regularBoquitasInvalid = boquitasCount > 0 && !boquitasCheck.isValidMinimum;
+  const boquitasInvalid = torrejasInvalid || regularBoquitasInvalid;
 
   const hasCorporate = items.some((i) => i.categoryKind === 'corporate_package');
   const casualPlates = items
@@ -275,14 +284,24 @@ export function CheckoutDrawer({ sourceLandingSlug, utm }: CheckoutDrawerProps) 
                     ))}
                   </div>
 
-                  {/* Alerta si boquitas < 25 */}
+                  {/* Alerta si boquitas < 25 o torrejas < 6 */}
                   {boquitasInvalid && (
                     <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 flex items-start gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
-                      <span>
-                        El mínimo para pedir Boquitas Navideñas es de <strong>25 unidades</strong>.
-                        Llevas {boquitasCount} (te faltan {boquitasCheck.missingUnits}).
-                      </span>
+                      <div className="space-y-1">
+                        {torrejasInvalid && (
+                          <p>
+                            El mínimo para pedir <strong>Torrejas</strong> es de <strong>6 unidades</strong>. Llevas{' '}
+                            {torrejasCount} (te faltan {torrejasCheck.missingUnits}).
+                          </p>
+                        )}
+                        {regularBoquitasInvalid && (
+                          <p>
+                            El mínimo para pedir Boquitas Navideñas es de <strong>{boquitasMin} unidades</strong>. Llevas{' '}
+                            {boquitasCount} (te faltan {boquitasCheck.missingUnits}).
+                          </p>
+                        )}
+                      </div>
                     </div>
                   )}
 

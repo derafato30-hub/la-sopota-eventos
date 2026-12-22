@@ -3,6 +3,7 @@ import {
   calculateComboPricing,
   calculateCorporateEventPricing,
   calculateQuoteTotals,
+  calculateTorrejasPricing,
   evaluateCasualOrderModality,
   isShortNoticeDate,
   validateBoquitasOrder,
@@ -159,5 +160,13 @@ describe('Motor de Precios — La Sopota Eventos', () => {
     expect(totals.subtotal).toBe(8900);
     expect(totals.isvAmount).toBe(1335);
     expect(totals.totalAmount).toBe(10235);
+  });
+
+  it('aplica mínimo de 6 y precios escalonados en Torrejas (6-11: L.30, 12: L.325, 13+: L.27)', () => {
+    expect(calculateTorrejasPricing(5).isValidMinimum).toBe(false);
+    expect(calculateTorrejasPricing(6)).toMatchObject({ isValidMinimum: true, lineTotal: 180 });
+    expect(calculateTorrejasPricing(11)).toMatchObject({ isValidMinimum: true, lineTotal: 330 });
+    expect(calculateTorrejasPricing(12)).toMatchObject({ isValidMinimum: true, lineTotal: 325 });
+    expect(calculateTorrejasPricing(13)).toMatchObject({ isValidMinimum: true, lineTotal: 351 });
   });
 });

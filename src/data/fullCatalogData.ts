@@ -361,6 +361,7 @@ export const BOQUITAS_CATALOG: Array<{ sku: string; name: string; group: 'Salada
   { sku: 'BOQ-FLAN', name: 'Shot de flan', group: 'Dulces', price: 20 },
   { sku: 'BOQ-MOSAICO', name: 'Gelatina Mosaico', group: 'Dulces', price: 20 },
   { sku: 'BOQ-ARROZLECHE', name: 'Vasito de Arroz con leche', group: 'Dulces', price: 20 },
+  { sku: 'BOQ-TORREJAS', name: 'Torrejas', group: 'Dulces', price: 30 },
 ];
 
 export const CORPORATE_PROTEINS: CatalogProductItem[] = [

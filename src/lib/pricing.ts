@@ -167,6 +167,72 @@ export interface BoquitasValidationResult {
   subtotal: number;
 }
 
+export const TORREJAS_SKU = 'BOQ-TORREJAS';
+
+export interface TorrejasPricingResult {
+  quantity: number;
+  minUnits: number;
+  isValidMinimum: boolean;
+  missingUnits: number;
+  effectiveUnitPrice: number;
+  lineTotal: number;
+  tierLabel: string;
+}
+
+/**
+ * Regla oficial de Torrejas:
+ * - Mínimo 6 unidades: 6 a 11 unidades -> L. 30 c/u (o basePrice)
+ * - Exactamente 12 unidades -> paquete de L. 325
+ * - 13 unidades en adelante -> L. 27 c/u
+ */
+export function calculateTorrejasPricing(
+  quantity: number,
+  basePrice = 30,
+): TorrejasPricingResult {
+  const qty = Math.max(0, Math.floor(quantity));
+  const minUnits = 6;
+
+  if (qty === 0) {
+    return {
+      quantity: 0,
+      minUnits,
+      isValidMinimum: true,
+      missingUnits: 0,
+      effectiveUnitPrice: basePrice,
+      lineTotal: 0,
+      tierLabel: `Mín. 6 · L. ${basePrice} c/u`,
+    };
+  }
+
+  let lineTotal: number;
+  let effectiveUnitPrice: number;
+  let tierLabel: string;
+
+  if (qty === 12) {
+    lineTotal = 325;
+    effectiveUnitPrice = roundMoney(325 / 12);
+    tierLabel = 'Docena especial L. 325';
+  } else if (qty >= 13) {
+    effectiveUnitPrice = 27;
+    lineTotal = roundMoney(qty * 27);
+    tierLabel = 'L. 27 c/u (13+ unidades)';
+  } else {
+    effectiveUnitPrice = basePrice;
+    lineTotal = roundMoney(qty * basePrice);
+    tierLabel = `L. ${basePrice} c/u`;
+  }
+
+  return {
+    quantity: qty,
+    minUnits,
+    isValidMinimum: qty >= minUnits,
+    missingUnits: Math.max(0, minUnits - qty),
+    effectiveUnitPrice,
+    lineTotal,
+    tierLabel,
+  };
+}
+
 export function validateBoquitasOrder(
   totalUnits: number,
   unitPrice = 20,

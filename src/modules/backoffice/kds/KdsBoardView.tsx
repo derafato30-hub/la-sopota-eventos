@@ -77,9 +77,15 @@ const STATION_META: Array<{
     badgeCls: 'bg-purple-500/15 text-purple-300 border-purple-500/35',
   },
   {
+    id: 'boquitas',
+    label: 'Boquitas y Torrejas',
+    categories: ['boquita'],
+    badgeCls: 'bg-pink-500/15 text-pink-300 border-pink-500/35',
+  },
+  {
     id: 'events',
-    label: 'Taqueadas, Pupusas, Boquitas y Corporativo',
-    categories: ['taqueada', 'pupusas', 'boquita', 'corporativo', 'logistica'],
+    label: 'Taqueadas, Pupusas y Corporativo',
+    categories: ['taqueada', 'pupusas', 'corporativo', 'logistica'],
     badgeCls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
   },
 ];

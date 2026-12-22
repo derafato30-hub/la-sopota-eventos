@@ -82,7 +82,7 @@ function inferKdsCategoryFromName(name: string): KdsProductionUnit['category'] {
   if (n.includes('ensalada')) return 'ensalada';
   if (n.includes('pupusa')) return 'pupusas';
   if (n.includes('taco') || n.includes('gringa')) return 'taqueada';
-  if (n.includes('boquita')) return 'boquita';
+  if (n.includes('boquita') || n.includes('torreja')) return 'boquita';
   return 'extra';
 }
 
