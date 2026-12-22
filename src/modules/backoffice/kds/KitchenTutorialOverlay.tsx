@@ -169,9 +169,9 @@ export function KitchenTutorialOverlay({
   const progressPct = Math.round(((stepIdx + 1) / totalSteps) * 100);
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100vw-1.5rem)] max-w-xl rounded-2xl border border-[#D4AF37]/60 bg-[#181613]/95 backdrop-blur-xl shadow-2xl shadow-black/80 overflow-hidden">
+    <div className="fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100vw-1.25rem)] max-w-xl rounded-3xl oneui-glass-gold oneui-enter border border-[#D4AF37]/60 shadow-2xl shadow-black/85 overflow-hidden">
       {/* Barra de progreso */}
-      <div className="h-1 bg-white/10">
+      <div className="h-1.5 bg-white/10">
         <div
           className="h-full bg-[#D4AF37] transition-all duration-300"
           style={{ width: `${progressPct}%` }}
@@ -179,15 +179,15 @@ export function KitchenTutorialOverlay({
       </div>
 
       <div className="p-4 space-y-3">
-        {/* Header del paso */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-7 h-7 rounded-lg bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
+        {/* Header del paso con acceso rápido a Siguiente */}
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
               <Sparkles className="w-4 h-4 text-[#D4AF37]" />
             </span>
             <div className="min-w-0">
               <p className="text-[10px] uppercase tracking-[0.18em] text-[#D4AF37] font-bold">
-                Tutorial Guiado de Cocina · Paso {stepIdx + 1} de {totalSteps}
+                Tutorial · Paso {stepIdx + 1} de {totalSteps}
               </p>
               <h4 className="text-sm sm:text-base font-bold text-[#F7F5F0] truncate">
                 {step.title}
@@ -195,7 +195,29 @@ export function KitchenTutorialOverlay({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {stepIdx < totalSteps - 1 ? (
+              <button
+                type="button"
+                onClick={() => setStepIdx((i) => Math.min(totalSteps - 1, i + 1))}
+                className="oneui-press rounded-2xl bg-[#D4AF37] hover:bg-[#E7C967] text-[#141311] font-extrabold px-3 py-1.5 text-xs inline-flex items-center gap-1 shadow-md shadow-[#D4AF37]/25 cursor-pointer"
+                title="Siguiente paso"
+              >
+                <span>Siguiente</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeech();
+                  onClose();
+                }}
+                className="oneui-press rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-[#141311] font-extrabold px-3 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
+              >
+                ¡Listo!
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -208,7 +230,7 @@ export function KitchenTutorialOverlay({
                 }
               }}
               title={voiceEnabled ? 'Silenciar voz' : 'Activar voz'}
-              className={`p-1.5 rounded-lg border text-xs cursor-pointer transition ${
+              className={`oneui-press p-2 rounded-2xl border text-xs cursor-pointer transition ${
                 voiceEnabled
                   ? 'border-[#D4AF37]/40 bg-[#D4AF37]/15 text-[#D4AF37]'
                   : 'border-white/10 bg-white/5 text-[#A69F92]'
@@ -223,7 +245,7 @@ export function KitchenTutorialOverlay({
                 onClose();
               }}
               title="Cerrar tutorial"
-              className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/15 text-[#A69F92] hover:text-white cursor-pointer"
+              className="oneui-press p-2 rounded-2xl border border-white/10 bg-white/5 hover:bg-white/15 text-[#A69F92] hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -231,7 +253,7 @@ export function KitchenTutorialOverlay({
         </div>
 
         {/* Texto de narración */}
-        <p className="text-xs sm:text-sm text-[#F7F5F0]/90 leading-relaxed bg-[#141311]/80 border border-white/10 rounded-xl px-3.5 py-2.5">
+        <p className="text-xs sm:text-sm text-[#F7F5F0]/90 leading-relaxed bg-[#141311]/75 border border-white/10 rounded-2xl px-3.5 py-2.5 max-h-28 overflow-y-auto">
           {step.narration}
         </p>
 
@@ -241,7 +263,7 @@ export function KitchenTutorialOverlay({
             <button
               type="button"
               onClick={() => speakText(step.narration)}
-              className="rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-[#F7F5F0] inline-flex items-center gap-1.5 cursor-pointer"
+              className="oneui-press rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 px-3 py-1.5 text-xs font-semibold text-[#F7F5F0] inline-flex items-center gap-1.5 cursor-pointer"
             >
               {isSpeaking ? <RotateCcw className="w-3.5 h-3.5 text-[#D4AF37]" /> : <Play className="w-3.5 h-3.5 text-[#D4AF37]" />}
               {isSpeaking ? 'Repetir' : 'Escuchar'}
@@ -253,7 +275,7 @@ export function KitchenTutorialOverlay({
               type="button"
               onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
               disabled={stepIdx === 0}
-              className="rounded-xl border border-white/15 bg-[#141311] hover:border-white/30 disabled:opacity-35 px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="oneui-press rounded-2xl border border-white/15 bg-[#141311] hover:border-white/30 disabled:opacity-35 px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               Anterior
@@ -263,7 +285,7 @@ export function KitchenTutorialOverlay({
               <button
                 type="button"
                 onClick={() => setStepIdx((i) => Math.min(totalSteps - 1, i + 1))}
-                className="rounded-xl bg-[#D4AF37] hover:bg-[#E7C967] text-[#141311] font-extrabold px-3.5 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
+                className="oneui-press rounded-2xl bg-[#D4AF37] hover:bg-[#E7C967] text-[#141311] font-extrabold px-3.5 py-1.5 text-xs inline-flex items-center gap-1 cursor-pointer"
               >
                 Siguiente
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -275,7 +297,7 @@ export function KitchenTutorialOverlay({
                   stopSpeech();
                   onClose();
                 }}
-                className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#141311] font-extrabold px-4 py-1.5 text-xs cursor-pointer"
+                className="oneui-press rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-[#141311] font-extrabold px-4 py-1.5 text-xs cursor-pointer"
               >
                 ¡Entendido!
               </button>
