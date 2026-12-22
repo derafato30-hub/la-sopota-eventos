@@ -409,7 +409,7 @@ interface OpsStoreState {
   ) => void;
   voidPayment: (paymentId: string, reason: string) => void;
   toggleKdsUnit: (unitId: string) => { previousServed: boolean; unitLabel: string } | null;
-  updateOrder: (orderId: string, updates: Partial<OpsOrder>) => void;
+  updateOrder: (orderId: string, updates: Partial<OpsOrder>) => Promise<void>;
   cancelOrder: (orderId: string, reason?: string) => void;
   deleteOrder: (orderId: string) => void;
   cleanSandboxData: () => { ordersDeleted: number };
@@ -1004,7 +1004,7 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     return { previousServed: unit.isServed, unitLabel: `${unit.customerName} · ${unit.unitLabel}` };
   },
 
-  updateOrder: (orderId, updates) => {
+  updateOrder: async (orderId, updates) => {
     const state = get();
     const order = state.orders.find((o) => o.id === orderId);
     if (!order) return;
@@ -1062,64 +1062,62 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
     }
 
     persistAll(updatedOrders, state.payments, updatedKds);
-    set({ orders: updatedOrders, kdsUnits: updatedKds });
+    set({ orders: updatedOrders, kdsUnits: updatedKds, syncError: null });
 
     if (supabase && isUuid(orderId)) {
-      void (async () => {
-        const { error } = await supabase
-          .from('orders')
-          .update({
-            customer_name_snapshot: updatedOrder.customerName,
-            customer_phone_snapshot: updatedOrder.customerPhone,
-            event_type: updatedOrder.eventType,
-            event_date: updatedOrder.eventDate,
-            event_time: updatedOrder.eventTime,
-            guest_count: updatedOrder.guestCount ?? null,
-            has_catering_mobilization: updatedOrder.hasCateringMobilization,
-            event_location_notes: updatedOrder.locationNotes ?? null,
-            status: updatedOrder.status,
-            subtotal: updatedOrder.totalAmount,
-            total_amount: updatedOrder.totalAmount,
-            balance_due: updatedOrder.balanceDue,
-            payment_status: updatedOrder.paymentStatus,
-            notes: updatedOrder.notes ?? null,
-          })
-          .eq('id', orderId);
-        if (error) {
-          set({ syncError: `No se pudo guardar la edición en Supabase: ${error.message}` });
+      const { error } = await supabase
+        .from('orders')
+        .update({
+          customer_name_snapshot: updatedOrder.customerName,
+          customer_phone_snapshot: updatedOrder.customerPhone,
+          event_type: updatedOrder.eventType,
+          event_date: updatedOrder.eventDate,
+          event_time: updatedOrder.eventTime,
+          guest_count: updatedOrder.guestCount ?? null,
+          has_catering_mobilization: updatedOrder.hasCateringMobilization,
+          event_location_notes: updatedOrder.locationNotes ?? null,
+          status: updatedOrder.status,
+          subtotal: updatedOrder.totalAmount,
+          total_amount: updatedOrder.totalAmount,
+          balance_due: updatedOrder.balanceDue,
+          payment_status: updatedOrder.paymentStatus,
+          notes: updatedOrder.notes ?? null,
+        })
+        .eq('id', orderId);
+      if (error) {
+        set({ syncError: `No se pudo guardar la edición en Supabase: ${error.message}` });
+        return;
+      }
+
+      if (updates.items) {
+        const { error: delItemsErr } = await supabase
+          .from('order_items')
+          .delete()
+          .eq('order_id', orderId);
+        if (delItemsErr) {
+          set({ syncError: `No se pudieron actualizar los ítems en Supabase: ${delItemsErr.message}` });
           return;
         }
-
-        if (updates.items) {
-          const { error: delItemsErr } = await supabase
+        if (updatedOrder.items.length > 0) {
+          const itemsPayload = updatedOrder.items.map((it) => ({
+            order_id: orderId,
+            item_name_snapshot: it.name,
+            item_kind: it.categoryKind,
+            servings_pax: it.servingsPax ?? null,
+            quantity: it.quantity,
+            unit_price: it.unitPrice,
+            surcharge_total: it.surchargePerUnit ?? 0,
+            line_total: it.lineTotal,
+            notes: JSON.stringify(it),
+          }));
+          const { error: insItemsErr } = await supabase
             .from('order_items')
-            .delete()
-            .eq('order_id', orderId);
-          if (delItemsErr) {
-            set({ syncError: `No se pudieron actualizar los ítems en Supabase: ${delItemsErr.message}` });
-            return;
-          }
-          if (updatedOrder.items.length > 0) {
-            const itemsPayload = updatedOrder.items.map((it) => ({
-              order_id: orderId,
-              item_name_snapshot: it.name,
-              item_kind: it.categoryKind,
-              servings_pax: it.servingsPax ?? null,
-              quantity: it.quantity,
-              unit_price: it.unitPrice,
-              surcharge_total: it.surchargePerUnit ?? 0,
-              line_total: it.lineTotal,
-              notes: JSON.stringify(it),
-            }));
-            const { error: insItemsErr } = await supabase
-              .from('order_items')
-              .insert(itemsPayload);
-            if (insItemsErr) {
-              set({ syncError: `No se pudieron guardar los nuevos ítems en Supabase: ${insItemsErr.message}` });
-            }
+            .insert(itemsPayload);
+          if (insItemsErr) {
+            set({ syncError: `No se pudieron guardar los nuevos ítems en Supabase: ${insItemsErr.message}` });
           }
         }
-      })();
+      }
     }
   },
 

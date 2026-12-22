@@ -68,6 +68,7 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
   const [editLocation, setEditLocation] = useState(order.locationNotes ?? '');
   const [editNotes, setEditNotes] = useState(order.notes ?? '');
   const [editItems, setEditItems] = useState<CartItem[]>(order.items);
+  const [savingEdits, setSavingEdits] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
   const catalogProducts = useDynamicCatalogStore((s) => s.products);
@@ -250,31 +251,63 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
     setShowCustomAdd(false);
   };
 
-  const handleSaveOrderEdits = (e: FormEvent) => {
+  const handleSaveOrderEdits = async (e: FormEvent) => {
     e.preventDefault();
-    const parsedGuests = editGuests.trim() ? parseInt(editGuests.trim(), 10) : undefined;
-    const parsedTotal = parseFloat(editTotal.trim()) || order.totalAmount;
+    let finalItems = editItems;
+    let finalTotal = parseFloat(editTotal.trim()) || order.totalAmount;
 
-    updateOrder(order.id, {
+    // Si el usuario escribió un ítem libre pero olvidó tocar "Sumar", incluirlo automáticamente
+    if (showCustomAdd && customName.trim()) {
+      const qty = Math.max(1, parseInt(customQty, 10) || 1);
+      const price = Math.max(0, parseFloat(customPrice) || 0);
+      const pendingCustom: CartItem = {
+        id: `edit-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        sku: `CUSTOM-EDIT-${Date.now()}`,
+        menuSlug: editEventType,
+        eventType: editEventType,
+        categoryKind: 'christmas_alacarte',
+        name: customName.trim(),
+        details: ['Agregado manualmente al pedido'],
+        quantity: qty,
+        unitPrice: price,
+        lineTotal: roundMoney(qty * price),
+      };
+      finalItems = [...editItems, pendingCustom];
+      finalTotal = roundMoney(finalItems.reduce((acc, it) => acc + it.lineTotal, 0));
+      setEditItems(finalItems);
+      setEditTotal(String(finalTotal));
+      setCustomName('');
+      setCustomQty('1');
+      setCustomPrice('');
+      setShowCustomAdd(false);
+    }
+
+    const parsedGuests = editGuests.trim() ? parseInt(editGuests.trim(), 10) : undefined;
+
+    setSavingEdits(true);
+    await updateOrder(order.id, {
       customerName: editName.trim() || order.customerName,
       customerPhone: editPhone.trim() || order.customerPhone,
       eventType: editEventType,
       eventDate: editDate || order.eventDate,
       eventTime: editTime || order.eventTime,
       guestCount: parsedGuests,
-      totalAmount: parsedTotal,
+      totalAmount: finalTotal,
       status: editStatus,
       hasCateringMobilization: editMobilization,
       locationNotes: editMobilization ? editLocation.trim() : undefined,
       notes: editNotes.trim() || undefined,
-      items: editItems,
+      items: finalItems,
     });
+    setSavingEdits(false);
 
-    setSaveSuccessMsg('¡Cambios guardados con éxito!');
-    setTimeout(() => {
-      setSaveSuccessMsg(null);
-      setIsEditing(false);
-    }, 1000);
+    if (!useOpsStore.getState().syncError) {
+      setSaveSuccessMsg('¡Cambios guardados con éxito!');
+      setTimeout(() => {
+        setSaveSuccessMsg(null);
+        setIsEditing(false);
+      }, 900);
+    }
   };
 
   const handleConfirmCancel = () => {
@@ -524,7 +557,7 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
                 <GlassInput
                   label="Total acordado (L.)"
                   type="number"
-                  min={1}
+                  min={0}
                   step="0.01"
                   required
                   value={editTotal}
@@ -763,10 +796,11 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#D4AF37] hover:bg-[#E7C967] text-[#141311] font-bold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-1.5 shadow-lg shadow-[#D4AF37]/15"
+                  disabled={savingEdits}
+                  className="rounded-xl bg-[#D4AF37] hover:bg-[#E7C967] disabled:opacity-60 text-[#141311] font-bold px-4 py-2 text-xs cursor-pointer inline-flex items-center gap-1.5 shadow-lg shadow-[#D4AF37]/15"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  Guardar Cambios
+                  {savingEdits ? 'Guardando...' : 'Guardar Cambios'}
                 </button>
               </div>
             </form>
