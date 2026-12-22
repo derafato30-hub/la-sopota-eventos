@@ -458,7 +458,7 @@ async function insertOrderToSupabase(
     }
 
     if (tempOrder.items.length > 0) {
-      const itemsPayload = tempOrder.items.map((it, idx) => ({
+      const itemsPayload = tempOrder.items.map((it) => ({
         order_id: insertedOrder.id,
         item_name_snapshot: it.name,
         item_kind: it.categoryKind,
@@ -468,7 +468,6 @@ async function insertOrderToSupabase(
         surcharge_total: it.surchargePerUnit ?? 0,
         line_total: it.lineTotal,
         notes: JSON.stringify(it),
-        sort_order: idx,
       }));
       await supabase.from('order_items').insert(itemsPayload);
     }
@@ -1101,7 +1100,7 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
             return;
           }
           if (updatedOrder.items.length > 0) {
-            const itemsPayload = updatedOrder.items.map((it, idx) => ({
+            const itemsPayload = updatedOrder.items.map((it) => ({
               order_id: orderId,
               item_name_snapshot: it.name,
               item_kind: it.categoryKind,
@@ -1111,7 +1110,6 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
               surcharge_total: it.surchargePerUnit ?? 0,
               line_total: it.lineTotal,
               notes: JSON.stringify(it),
-              sort_order: idx,
             }));
             const { error: insItemsErr } = await supabase
               .from('order_items')
