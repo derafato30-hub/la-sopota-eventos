@@ -21,7 +21,11 @@ import {
   type KitchenTourStep,
   type TourTargetId,
 } from './KitchenTutorialOverlay';
-import { buildKdsTraySummary } from '@/lib/kitchen-batching';
+import {
+  buildKdsTraySummary,
+  canonicalizeKdsUnitLabel,
+  getCanonicalDishGroupKey,
+} from '@/lib/kitchen-batching';
 import type { KdsProductionUnit, KdsUnitCategory } from '@/types/domain';
 import { Can } from '../auth/Can';
 import { useOpsStore, type OpsOrder } from '../store/opsStore';
@@ -200,8 +204,9 @@ export function KdsBoardView() {
     const cards = buildKdsTraySummary(dayUnits);
     const categoryByKey = new Map<string, KdsUnitCategory>();
     for (const u of dayUnits) {
-      if (!categoryByKey.has(u.unitKey)) {
-        categoryByKey.set(u.unitKey, u.category);
+      const gKey = getCanonicalDishGroupKey(u);
+      if (!categoryByKey.has(gKey)) {
+        categoryByKey.set(gKey, u.category);
       }
     }
 
@@ -209,7 +214,7 @@ export function KdsBoardView() {
     return cards
       .map((c) => ({
         ...c,
-        category: categoryByKey.get(c.unitKey) ?? 'extra',
+        category: categoryByKey.get(getCanonicalDishGroupKey(c)) ?? c.category ?? 'extra',
       }))
       .filter((c) => {
         if (q && !c.unitLabel.toLowerCase().includes(q)) return false;
@@ -219,17 +224,18 @@ export function KdsBoardView() {
       });
   }, [dayUnits, searchQuery, statusFilter]);
 
+  const selectedDishSummary = dishSummaries.find((d) => d.unitKey === selectedDishKey) ?? null;
+
   const selectedDishUnits = useMemo(() => {
-    if (!selectedDishKey) return [];
+    if (!selectedDishSummary) return [];
+    const targetGroupKey = getCanonicalDishGroupKey(selectedDishSummary);
     return dayUnits
-      .filter((u) => u.unitKey === selectedDishKey)
+      .filter((u) => getCanonicalDishGroupKey(u) === targetGroupKey)
       .sort((a, b) => {
         if (a.isServed !== b.isServed) return a.isServed ? 1 : -1;
         return `${a.eventDate} ${a.eventTime}`.localeCompare(`${b.eventDate} ${b.eventTime}`);
       });
-  }, [dayUnits, selectedDishKey]);
-
-  const selectedDishSummary = dishSummaries.find((d) => d.unitKey === selectedDishKey) ?? null;
+  }, [dayUnits, selectedDishSummary]);
 
   const totalUnits = dayUnits.length;
   const servedUnits = dayUnits.filter((u) => u.isServed).length;
@@ -462,6 +468,7 @@ export function KdsBoardView() {
                         (viewMode === 'by_order' ? 'Hoja de Armado por Pedido' : 'Producción Total'),
                       units: selectedDishKey ? selectedDishUnits : searchedUnits,
                       format: printFormat,
+                      mode: viewMode === 'by_dish' && !selectedDishKey ? 'production_list' : 'filtered_sheet',
                     })
                   }
                   className="rounded-xl border border-white/15 bg-[#141311] hover:border-[#D4AF37] px-3 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
@@ -612,7 +619,7 @@ export function KdsBoardView() {
                                 largeText ? 'text-sm' : 'text-xs sm:text-sm'
                               } ${unit.isServed ? 'line-through text-[#A69F92]' : 'text-[#F7F5F0]'}`}
                             >
-                              {unit.unitLabel}
+                              {canonicalizeKdsUnitLabel(unit.unitLabel)}
                             </p>
                             {unit.trayTotalForItem > 1 && (
                               <span className="text-[10px] text-[#D4AF37] font-semibold tabular-nums">
@@ -729,7 +736,11 @@ export function KdsBoardView() {
                                     {Array.from(
                                       new Set(
                                         dayUnits
-                                          .filter((u) => u.unitKey === card.unitKey)
+                                          .filter(
+                                            (u) =>
+                                              getCanonicalDishGroupKey(u) ===
+                                              getCanonicalDishGroupKey(card),
+                                          )
                                           .map((u) => `${u.customerName} · ${u.eventTime}`),
                                       ),
                                     ).join(', ')}

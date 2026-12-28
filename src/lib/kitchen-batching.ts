@@ -57,7 +57,7 @@ export function explodeChristmasComboToKdsUnits(params: ExplodeComboParams): Kds
         eventDate: params.eventDate,
         eventTime: params.eventTime,
         unitKey,
-        unitLabel: `${unitLabel} (COMBO)`,
+        unitLabel: canonicalizeKdsUnitLabel(unitLabel),
         traySizeLabel: sizeLabel,
         category,
         trayIndex: i,
@@ -73,25 +73,25 @@ export function explodeChristmasComboToKdsUnits(params: ExplodeComboParams): Kds
   switch (params.comboSku) {
     case 'NAV-CMB5-NOCHEBUENA':
       if (!hasSelectedProteins) {
-        pushMultiple('pollo_tradicional__4_6lb', 'Pollo horneado tradicional (4-6 lbs)', 'Unidad 4-6 lbs', 'ave', qty);
+        pushMultiple('pollo_tradicional__4_6lb', 'Pollo horneado tradicional (4 a 6 libras)', 'Unidad 4-6 lbs', 'ave', qty);
       }
       break;
     case 'NAV-CMB5-TRADICION':
-      pushMultiple('pierna_horneada__5lb', 'Pierna horneada (Bandeja 5 lbs)', 'Bandeja 5 libras', 'carne', qty);
+      pushMultiple('pierna_horneada__5lb', 'Pierna horneada (Bandeja 5 libras)', 'Bandeja 5 libras', 'carne', qty);
       break;
     case 'NAV-CMB5-DUOFESTIVO':
-      pushMultiple('pierna_horneada__5lb', 'Pierna horneada (Bandeja 5 lbs)', 'Bandeja 5 libras', 'carne', qty);
-      pushMultiple('pollo_tradicional__4_6lb', 'Pollo horneado tradicional (4-6 lbs)', 'Unidad 4-6 lbs', 'ave', qty);
+      pushMultiple('pierna_horneada__5lb', 'Pierna horneada (Bandeja 5 libras)', 'Bandeja 5 libras', 'carne', qty);
+      pushMultiple('pollo_tradicional__4_6lb', 'Pollo horneado tradicional (4 a 6 libras)', 'Unidad 4-6 lbs', 'ave', qty);
       break;
     case 'NAV-CMB10-GRANMESA':
-      pushMultiple('pierna_horneada__5lb', 'Pierna horneada (Bandeja 5 lbs)', 'Bandeja 5 libras', 'carne', qty);
-      pushMultiple('pollo_grande__6_8lb', 'Pollo horneado Grande (6-8 lbs)', 'Unidad 6-8 lbs', 'ave', qty);
+      pushMultiple('pierna_horneada__5lb', 'Pierna horneada (Bandeja 5 libras)', 'Bandeja 5 libras', 'carne', qty);
+      pushMultiple('pollo_grande__6_8lb', 'Pollo horneado tradicional Grande (6 a 8 libras)', 'Unidad 6-8 lbs', 'ave', qty);
       break;
     case 'NAV-CMB15-BANQUETE':
-      pushMultiple('pollo_grande__6_8lb', 'Pollo horneado Grande (6-8 lbs)', 'Unidad 6-8 lbs', 'ave', qty);
+      pushMultiple('pollo_grande__6_8lb', 'Pollo horneado tradicional Grande (6 a 8 libras)', 'Unidad 6-8 lbs', 'ave', qty);
       break;
     case 'NAV-CMB20-FINANIO':
-      pushMultiple('pollo_grande__6_8lb', 'Pollo horneado Grande (6-8 lbs)', 'Unidad 6-8 lbs', 'ave', qty * 2);
+      pushMultiple('pollo_grande__6_8lb', 'Pollo horneado tradicional Grande (6 a 8 libras)', 'Unidad 6-8 lbs', 'ave', qty * 2);
       break;
     default:
       break;
@@ -103,7 +103,7 @@ export function explodeChristmasComboToKdsUnits(params: ExplodeComboParams): Kds
     const isAve = protein.key.includes('pollo');
     pushMultiple(
       `${slugifyKey(protein.key)}__${isAve ? '4_6lb' : '5lb'}`,
-      isAve ? protein.name : `${protein.name} (Bandeja 5 lbs)`,
+      isAve ? protein.name : `${protein.name} (Bandeja 5 libras)`,
       isAve ? 'Unidad 4-6 lbs' : 'Bandeja 5 libras',
       protein.category ?? (isAve ? 'ave' : 'carne'),
       count,
@@ -130,18 +130,54 @@ export function explodeChristmasComboToKdsUnits(params: ExplodeComboParams): Kds
 }
 
 /**
+ * Normaliza etiquetas de platillos para que combos y pedidos individuales
+ * se agrupen como un solo producto sin distinción ni etiqueta "(COMBO)".
+ */
+export function canonicalizeKdsUnitLabel(label: string): string {
+  let clean = label
+    .replace(/\(\s*COMBO\s*\)/gi, '')
+    .replace(/\(\s*\+\s*L\.?\s*\d+(?:\.\d+)?\s*\)/gi, '')
+    .replace(/\(\s*5\s*libras\s*\)\s*\(\s*Bandeja\s*5\s*lbs?\s*\)/gi, '(Bandeja 5 libras)')
+    .replace(/\(\s*Bandeja\s*5\s*lbs?\s*\)/gi, '(Bandeja 5 libras)')
+    .replace(/\(\s*4\s*[–-]\s*6\s*lbs?\s*\)/gi, '(4 a 6 libras)')
+    .replace(/\(\s*6\s*[–-]\s*8\s*lbs?\s*\)/gi, '(6 a 8 libras)')
+    .replace(/\(\s*Bandeja\s*(\d+)\s*personas\s*\)/gi, '($1 personas)')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (/^Pollo\s+relleno\s*\(4\s*a\s*6\s*libras\)$/i.test(clean)) {
+    clean = 'Pollo horneado tradicional relleno (4 a 6 libras)';
+  } else if (/^Pollo\s+horneado\s+Grande\s*\(6\s*a\s*8\s*libras\)$/i.test(clean)) {
+    clean = 'Pollo horneado tradicional Grande (6 a 8 libras)';
+  }
+
+  return clean;
+}
+
+export function getCanonicalDishGroupKey(
+  unit: Pick<KdsProductionUnit, 'unitKey' | 'unitLabel' | 'category'>,
+): string {
+  if (unit.category === 'especial') {
+    return unit.unitKey;
+  }
+  return `canon__${slugifyKey(canonicalizeKdsUnitLabel(unit.unitLabel))}`;
+}
+
+/**
  * Construye la barra inferior "Resumen Total a Cocinar (Por Bandeja)"
- * agrupando exactamente por unitKey (plato + tamaño de bandeja) con Total, Listos y Faltan.
+ * agrupando por producto canónico (uniendo combos y pedidos normales) con Total, Listos y Faltan.
  */
 export function buildKdsTraySummary(units: KdsProductionUnit[]): KdsTraySummaryCard[] {
   const map = new Map<string, KdsTraySummaryCard>();
 
   for (const u of units) {
-    const existing = map.get(u.unitKey);
+    const groupKey = getCanonicalDishGroupKey(u);
+    const cleanLabel = canonicalizeKdsUnitLabel(u.unitLabel);
+    const existing = map.get(groupKey);
     if (!existing) {
-      map.set(u.unitKey, {
+      map.set(groupKey, {
         unitKey: u.unitKey,
-        unitLabel: u.unitLabel,
+        unitLabel: cleanLabel,
         traySizeLabel: u.traySizeLabel,
         category: u.category,
         total: 1,

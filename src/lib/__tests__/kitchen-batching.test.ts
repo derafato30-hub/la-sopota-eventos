@@ -69,4 +69,42 @@ describe('Motor KDS por Bandejas — La Sopota Eventos', () => {
     expect(arrozCard?.pending).toBe(3);
     expect(arrozCard?.isAllDone).toBe(false);
   });
+
+  it('unifica combos y pedidos individuales en una sola tarjeta sin distinción ni etiqueta (COMBO)', () => {
+    const comboUnits = explodeChristmasComboToKdsUnits({
+      orderId: 'ord-combo',
+      orderCode: 'LSP-2026-0100',
+      customerName: 'Cliente Combo',
+      eventDate: '2026-12-24',
+      eventTime: '17:00',
+      comboSku: 'NAV-CMB5-NOCHEBUENA',
+      servingsPax: 5,
+      quantity: 5,
+      selectedSides: [],
+    });
+
+    const singleUnits = Array.from({ length: 5 }, (_, idx) => ({
+      id: `ord-single-${idx}`,
+      orderId: 'ord-single',
+      orderCode: 'LSP-2026-0101',
+      customerName: 'Cliente Individual',
+      eventDate: '2026-12-24',
+      eventTime: '17:00',
+      unitKey: 'nav-pro-pollo-4-6lb__unidad',
+      unitLabel: 'Pollo horneado tradicional (4 a 6 libras)',
+      traySizeLabel: 'Unidad',
+      category: 'ave' as const,
+      trayIndex: idx + 1,
+      trayTotalForItem: 5,
+      isServed: false,
+    }));
+
+    const summary = buildKdsTraySummary([...comboUnits, ...singleUnits]);
+    const polloCards = summary.filter((c) =>
+      c.unitLabel.toLowerCase().includes('pollo horneado tradicional'),
+    );
+    expect(polloCards).toHaveLength(1);
+    expect(polloCards[0].total).toBe(10);
+    expect(polloCards[0].unitLabel).toBe('Pollo horneado tradicional (4 a 6 libras)');
+  });
 });
