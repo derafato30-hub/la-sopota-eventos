@@ -43,13 +43,13 @@ export function OrderingPage({ mode }: OrderingPageProps) {
   return (
     <div className="min-h-screen bg-[#141311] text-[#F7F5F0] pb-28">
       {/* Encabezado: Modo Landing (sin distracciones) vs Modo Catálogo (con retorno a inicio) */}
-      <header className="sticky top-0 z-30 border-b border-[#D4AF37]/20 bg-[#141311]/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-[#D4AF37]/20 bg-[#141311]/85 backdrop-blur-xl">
         <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {mode === 'catalog' && (
               <Link
                 to="/"
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-[#A69F92] hover:text-[#D4AF37] transition"
+                className="oneui-press p-2 rounded-2xl bg-white/5 hover:bg-white/10 text-[#A69F92] hover:text-[#D4AF37] transition"
                 aria-label="Volver al inicio"
               >
                 <ArrowLeft className="w-4 h-4" />

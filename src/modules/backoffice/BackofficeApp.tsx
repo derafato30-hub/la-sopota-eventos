@@ -138,16 +138,16 @@ function OpsWorkspace() {
 
       <div className="flex-1 flex min-h-0">
         {/* Sidebar Desktop */}
-        <aside className="hidden lg:flex w-64 shrink-0 border-r border-white/10 bg-[#181613] flex-col justify-between p-4">
+        <aside className="hidden lg:flex w-64 shrink-0 border-r border-white/10 bg-[#181613]/85 backdrop-blur-2xl flex-col justify-between p-4">
           <div className="space-y-6">
             <div className="px-2 pt-1">
-              <span className="inline-block rounded-lg bg-[#D4AF37] text-[#141311] font-extrabold text-xs tracking-wider px-2.5 py-1">
+              <span className="inline-block rounded-xl bg-[#D4AF37] text-[#141311] font-extrabold text-xs tracking-wider px-3 py-1 shadow-sm shadow-[#D4AF37]/20">
                 LA SOPOTA OPS
               </span>
               <p className="text-[11px] text-[#A69F92] mt-1.5">Sistema Reservado · Pilar 3</p>
             </div>
 
-            <nav className="space-y-1">
+            <nav className="space-y-1.5">
               {allowedNav.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
@@ -156,9 +156,9 @@ function OpsWorkspace() {
                     key={item.id}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
-                    className={`w-full rounded-xl px-3 py-2.5 text-xs font-semibold flex items-center justify-between transition cursor-pointer ${
+                    className={`oneui-press w-full rounded-2xl px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between transition cursor-pointer ${
                       active
-                        ? 'bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/35'
+                        ? 'bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40 shadow-sm shadow-[#D4AF37]/10'
                         : 'text-[#F7F5F0]/75 hover:bg-white/5 border border-transparent'
                     }`}
                   >
@@ -257,7 +257,7 @@ function OpsWorkspace() {
 
           <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-28 lg:pb-8 max-w-[1440px] w-full mx-auto">
             {spotlightBanner && (
-              <div className="mb-5 rounded-2xl border border-[#D4AF37]/50 bg-[#D4AF37]/15 px-4 py-3 text-xs sm:text-sm text-[#F7F5F0] flex items-center justify-between gap-3">
+              <div className="mb-5 rounded-3xl oneui-glass-gold px-4 py-3 text-xs sm:text-sm text-[#F7F5F0] flex items-center justify-between gap-3 oneui-enter">
                 <span>
                   <strong className="text-[#D4AF37]">Guía Activa:</strong> {spotlightBanner}
                 </span>

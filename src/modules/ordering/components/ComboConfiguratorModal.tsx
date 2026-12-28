@@ -300,8 +300,8 @@ export function ComboConfiguratorModal({
   const stepOffset = combo.proteinConfig ? 1 : 0;
 
   const modalNode = (
-    <div className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full sm:max-w-2xl max-h-[92vh] rounded-t-3xl sm:rounded-3xl border border-[#D4AF37]/30 bg-[#1E1C19] flex flex-col overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="w-full sm:max-w-2xl max-h-[92dvh] rounded-t-[2rem] sm:rounded-[2rem] border border-[#D4AF37]/35 bg-[#181613]/95 backdrop-blur-2xl flex flex-col overflow-hidden shadow-2xl oneui-enter">
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/10 flex items-start justify-between gap-4 bg-[#141311]/60">
           <div>
