@@ -525,6 +525,16 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
         console.warn('[OpsStore] Error cargando pagos:', payErr.message);
       }
 
+      const { data: kdsProgressRow } = await supabase
+        .from('cms_sections')
+        .select('draft_config')
+        .eq('section_key', 'ops_kds_progress_v1')
+        .maybeSingle();
+
+      const remoteServedUnits =
+        (kdsProgressRow?.draft_config as { servedUnits?: Record<string, string> } | null)
+          ?.servedUnits ?? null;
+
       const mappedOrders: OpsOrder[] = orderRows.map((row) => {
         const rawItems = Array.isArray(row.order_items)
           ? (row.order_items as Record<string, unknown>[])
@@ -581,6 +591,12 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
         .filter((o) => o.status === 'approved' || o.status === 'confirmed' || o.status === 'in_preparation' || o.status === 'ready')
         .flatMap((o) => buildKdsUnitsForOrder(o))
         .map((u) => {
+          if (remoteServedUnits) {
+            const remoteServedAt = remoteServedUnits[u.id];
+            return remoteServedAt
+              ? { ...u, isServed: true, servedAt: remoteServedAt }
+              : { ...u, isServed: false, servedAt: null };
+          }
           const prev = prevServedMap.get(u.id);
           return prev ? { ...u, isServed: prev.isServed, servedAt: prev.servedAt } : u;
         });
@@ -1004,6 +1020,55 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
 
     persistAll(updatedOrders, state.payments, updatedKds);
     set({ orders: updatedOrders, kdsUnits: updatedKds });
+
+    // Sincronizar progreso KDS en Supabase para que todos los dispositivos vean los mismos platos listos
+    if (supabase) {
+      const targetOrder = updatedOrders.find((o) => o.id === unit.orderId);
+      const client = supabase;
+      void (async () => {
+        try {
+          const { data: sessionData } = await client.auth.getSession();
+          if (!sessionData.session) return;
+
+          if (targetOrder && isUuid(targetOrder.id)) {
+            await client
+              .from('orders')
+              .update({
+                kitchen_status: targetOrder.kitchenStatus,
+                status: targetOrder.status,
+              })
+              .eq('id', targetOrder.id);
+          }
+
+          // Leer siempre el último estado por si se marcaron varias bandejas juntas
+          const latestKds = get().kdsUnits;
+          const servedUnitsMap: Record<string, string> = {};
+          for (const u of latestKds) {
+            if (u.isServed) {
+              servedUnitsMap[u.id] = u.servedAt ?? new Date().toISOString();
+            }
+          }
+
+          const { error: kdsErr } = await client.from('cms_sections').upsert(
+            {
+              section_key: 'ops_kds_progress_v1',
+              section_type: 'media_text',
+              label: 'KDS Progress Sync',
+              is_visible: false,
+              sort_order: 999,
+              draft_config: { servedUnits: servedUnitsMap },
+              published_config: {},
+            },
+            { onConflict: 'section_key' },
+          );
+          if (kdsErr) {
+            console.warn('[OpsStore] Error guardando progreso KDS:', kdsErr.message);
+          }
+        } catch (err) {
+          console.warn('[OpsStore] Error sincronizando progreso KDS:', err);
+        }
+      })();
+    }
 
     return { previousServed: unit.isServed, unitLabel: `${unit.customerName} · ${unit.unitLabel}` };
   },

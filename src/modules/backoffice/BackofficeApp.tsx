@@ -98,13 +98,33 @@ function OpsWorkspace() {
         ? supabase
             .channel('ops-orders-realtime')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, syncOps)
+            .on(
+              'postgres_changes',
+              {
+                event: '*',
+                schema: 'public',
+                table: 'cms_sections',
+                filter: 'section_key=eq.ops_kds_progress_v1',
+              },
+              syncOps,
+            )
             .subscribe()
+        : null;
+
+    const kdsPollTimer =
+      user && supabase
+        ? window.setInterval(() => {
+            syncOps();
+          }, 15000)
         : null;
 
     return () => {
       document.head.removeChild(meta);
       cleanupManifest();
       window.removeEventListener('focus', syncOps);
+      if (kdsPollTimer !== null) {
+        window.clearInterval(kdsPollTimer);
+      }
       if (channel && supabase) {
         void supabase.removeChannel(channel);
       }

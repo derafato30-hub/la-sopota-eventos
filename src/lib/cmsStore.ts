@@ -567,7 +567,9 @@ export const useCmsStore = create<CmsStoreState>()(
 
           if (secRows && secRows.length > 0) {
             const initialByKey = new Map(INITIAL_SECTIONS.map((s) => [s.sectionKey, s]));
-            const mapped: CmsSectionRecord[] = secRows.map((row) => {
+            const mapped: CmsSectionRecord[] = secRows
+              .filter((row) => String(row.section_key) !== 'ops_kds_progress_v1')
+              .map((row) => {
               const key = String(row.section_key);
               const type = row.section_type as CmsSectionType;
               const fallback = initialByKey.get(key);
