@@ -137,8 +137,9 @@ export function canonicalizeKdsUnitLabel(label: string): string {
   let clean = label
     .replace(/\(\s*COMBO\s*\)/gi, '')
     .replace(/\(\s*\+\s*L\.?\s*\d+(?:\.\d+)?\s*\)/gi, '')
-    .replace(/\(\s*5\s*libras\s*\)\s*\(\s*Bandeja\s*5\s*lbs?\s*\)/gi, '(Bandeja 5 libras)')
     .replace(/\(\s*Bandeja\s*5\s*lbs?\s*\)/gi, '(Bandeja 5 libras)')
+    .replace(/\(\s*5\s*lbs?\s*\)/gi, '(5 libras)')
+    .replace(/\(\s*5\s*libras\s*\)\s*\(\s*Bandeja\s*5\s*libras\s*\)/gi, '(Bandeja 5 libras)')
     .replace(/\(\s*4\s*[–-]\s*6\s*lbs?\s*\)/gi, '(4 a 6 libras)')
     .replace(/\(\s*6\s*[–-]\s*8\s*lbs?\s*\)/gi, '(6 a 8 libras)')
     .replace(/\(\s*Bandeja\s*(\d+)\s*personas\s*\)/gi, '($1 personas)')
