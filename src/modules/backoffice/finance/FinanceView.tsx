@@ -1,8 +1,22 @@
-import { useMemo, useState } from 'react';
-import { Download, Wallet, TrendingUp, AlertCircle, CreditCard } from 'lucide-react';
+import { type FormEvent, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Download,
+  Wallet,
+  TrendingUp,
+  AlertCircle,
+  CreditCard,
+  Plus,
+  Search,
+  X,
+  CheckCircle2,
+  Ban,
+} from 'lucide-react';
 import { formatLempiras } from '@/lib/pricing';
 import type { EventType, PaymentMethod } from '@/types/domain';
-import { PAYMENT_METHOD_LABELS, useOpsStore } from '../store/opsStore';
+import { useAuth } from '../auth/AuthContext';
+import { Can } from '../auth/Can';
+import { PAYMENT_METHOD_LABELS, useOpsStore, type OpsOrder } from '../store/opsStore';
 
 const EVENT_LABELS: Record<EventType, string> = {
   seasonal: 'Reuniones Navideñas',
@@ -13,11 +27,22 @@ const EVENT_LABELS: Record<EventType, string> = {
 };
 
 export function FinanceView() {
-  const { orders, payments } = useOpsStore();
+  const { orders, payments, recordPayment, voidPayment } = useOpsStore();
+  const { user } = useAuth();
 
   const [dateFrom, setDateFrom] = useState('2026-12-01');
   const [dateTo, setDateTo] = useState('2026-12-31');
   const [includeTestOrders, setIncludeTestOrders] = useState(true);
+  const [debtorSearch, setDebtorSearch] = useState('');
+
+  // Modal de abono rápido directo desde Finanzas
+  const [payModalOpen, setPayModalOpen] = useState(false);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>('');
+  const [payAmount, setPayAmount] = useState('');
+  const [payMethod, setPayMethod] = useState<PaymentMethod>('transferencia_bac');
+  const [payRef, setPayRef] = useState('');
+  const [payNotes, setPayNotes] = useState('');
+  const [payToast, setPayToast] = useState<string | null>(null);
 
   const visibleOrders = useMemo(
     () =>
@@ -81,6 +106,67 @@ export function FinanceView() {
   }, [ordersInRange]);
 
   const debtors = ordersInRange.filter((o) => o.balanceDue > 0);
+  const allPendingOrders = useMemo(
+    () =>
+      visibleOrders
+        .filter((o) => o.balanceDue > 0)
+        .sort((a, b) => a.eventDate.localeCompare(b.eventDate)),
+    [visibleOrders],
+  );
+
+  const filteredDebtors = useMemo(() => {
+    const q = debtorSearch.trim().toLowerCase();
+    if (!q) return debtors;
+    return debtors.filter(
+      (d) =>
+        d.customerName.toLowerCase().includes(q) ||
+        d.orderCode.toLowerCase().includes(q),
+    );
+  }, [debtors, debtorSearch]);
+
+  const selectedOrderForPay: OpsOrder | undefined = useMemo(
+    () => allPendingOrders.find((o) => o.id === selectedOrderId) ?? allPendingOrders[0],
+    [allPendingOrders, selectedOrderId],
+  );
+
+  const openQuickPayModal = (order?: OpsOrder) => {
+    const target = order ?? allPendingOrders[0];
+    if (!target) return;
+    setSelectedOrderId(target.id);
+    setPayAmount(String(target.balanceDue));
+    setPayMethod('transferencia_bac');
+    setPayRef('');
+    setPayNotes('');
+    setPayModalOpen(true);
+  };
+
+  const handleQuickPaySubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedOrderForPay) return;
+    const num = Number(payAmount);
+    if (Number.isNaN(num) || num <= 0) return;
+
+    recordPayment(selectedOrderForPay.id, {
+      amount: num,
+      method: payMethod,
+      referenceNumber: payRef.trim(),
+      paidAt: new Date().toISOString(),
+      notes: payNotes.trim(),
+      recordedByName: user?.fullName ?? 'Administrador',
+    });
+
+    setPayModalOpen(false);
+    setPayToast(
+      `Abono de ${formatLempiras(num)} registrado a ${selectedOrderForPay.customerName} (#${selectedOrderForPay.orderCode}).`,
+    );
+    window.setTimeout(() => setPayToast(null), 4500);
+  };
+
+  const handleVoidFromFinance = (paymentId: string, customerName: string) => {
+    const reason = window.prompt(`Motivo para anular este pago de ${customerName}:`, 'Error de digitación');
+    if (reason === null) return;
+    voidPayment(paymentId, reason.trim() || 'Anulado desde Finanzas');
+  };
 
   const handleExportCsv = () => {
     const header = ['Fecha Pago', 'Codigo Pedido', 'Cliente', 'Metodo Pago', 'Referencia', 'Monto (L.)', 'Notas'];
@@ -116,15 +202,45 @@ export function FinanceView() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          className="rounded-2xl bg-[#D4AF37] hover:bg-[#E7C967] text-[#141311] font-bold px-4 py-2.5 text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer w-full sm:w-auto oneui-press"
-        >
-          <Download className="w-4 h-4" />
-          Exportar Reporte CSV (Excel)
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          <Can permission="finance:record_payment">
+            <button
+              type="button"
+              disabled={allPendingOrders.length === 0}
+              onClick={() => openQuickPayModal()}
+              className="rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-[#141311] font-extrabold px-4 py-2.5 text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer w-full sm:w-auto oneui-press shadow-lg shadow-emerald-500/20"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+              Registrar Abono
+            </button>
+          </Can>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="rounded-2xl bg-[#D4AF37] hover:bg-[#E7C967] text-[#141311] font-bold px-4 py-2.5 text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer w-full sm:w-auto oneui-press"
+          >
+            <Download className="w-4 h-4" />
+            Exportar CSV
+          </button>
+        </div>
       </div>
+
+      {payToast && (
+        <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs sm:text-sm text-emerald-200 flex items-center justify-between gap-3 oneui-enter">
+          <span className="inline-flex items-center gap-2 font-semibold">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            {payToast}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPayToast(null)}
+            className="text-emerald-300 hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Selector de rango de fechas */}
       <div className="rounded-3xl oneui-glass p-4 sm:p-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
@@ -282,18 +398,40 @@ export function FinanceView() {
       </div>
 
       {/* Cuentas por Cobrar */}
-      <div className="rounded-3xl oneui-glass p-5 space-y-3">
-        <h2 className="font-serif text-lg font-semibold">Saldos Pendientes por Cobrar</h2>
+      <div className="rounded-3xl oneui-glass p-5 space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <h2 className="font-serif text-lg font-semibold">Saldos Pendientes por Cobrar</h2>
+            <p className="text-[11px] text-[#A69F92]">
+              Toca <strong className="text-emerald-400">Abonar</strong> en cualquier cliente para registrar su pago al instante sin editar el pedido.
+            </p>
+          </div>
+          {debtors.length > 0 && (
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-[#A69F92] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={debtorSearch}
+                onChange={(e) => setDebtorSearch(e.target.value)}
+                placeholder="Buscar cliente o #LSP..."
+                className="w-full rounded-2xl bg-[#141311]/85 border border-white/15 pl-8 pr-3 py-2 text-xs focus:border-[#D4AF37] focus:outline-none"
+              />
+            </div>
+          )}
+        </div>
+
         {debtors.length === 0 ? (
           <p className="text-xs text-emerald-400">¡Excelente! Todos los eventos del rango están pagados al 100%.</p>
+        ) : filteredDebtors.length === 0 ? (
+          <p className="text-xs text-[#A69F92]">No se encontraron clientes con ese criterio.</p>
         ) : (
           <>
             {/* Vista Tarjetas Móvil estilo One UI */}
             <div className="sm:hidden space-y-2.5">
-              {debtors.map((d) => (
+              {filteredDebtors.map((d) => (
                 <div
                   key={d.id}
-                  className="rounded-2xl border border-white/10 bg-[#141311]/75 p-3.5 space-y-2"
+                  className="rounded-2xl border border-white/10 bg-[#141311]/75 p-3.5 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-[#D4AF37] tabular-nums">
@@ -316,6 +454,16 @@ export function FinanceView() {
                       <span className="font-extrabold text-amber-300">{formatLempiras(d.balanceDue)}</span>
                     </div>
                   </div>
+                  <Can permission="finance:record_payment">
+                    <button
+                      type="button"
+                      onClick={() => openQuickPayModal(d)}
+                      className="w-full rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold py-2 text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer oneui-press"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Registrar Abono
+                    </button>
+                  </Can>
                 </div>
               ))}
             </div>
@@ -330,18 +478,31 @@ export function FinanceView() {
                     <th className="py-2 pr-3">Fecha Evento</th>
                     <th className="py-2 pr-3 text-right">Total</th>
                     <th className="py-2 pr-3 text-right">Abonado</th>
-                    <th className="py-2 text-right">Saldo Pendiente</th>
+                    <th className="py-2 pr-3 text-right">Saldo Pendiente</th>
+                    <th className="py-2 text-right">Acción</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5 tabular-nums">
-                  {debtors.map((d) => (
-                    <tr key={d.id}>
+                  {filteredDebtors.map((d) => (
+                    <tr key={d.id} className="hover:bg-white/[0.02]">
                       <td className="py-2.5 pr-3 font-bold text-[#D4AF37]">#{d.orderCode}</td>
-                      <td className="py-2.5 pr-3">{d.customerName}</td>
+                      <td className="py-2.5 pr-3 font-medium">{d.customerName}</td>
                       <td className="py-2.5 pr-3 text-[#A69F92]">{d.eventDate}</td>
                       <td className="py-2.5 pr-3 text-right">{formatLempiras(d.totalAmount)}</td>
                       <td className="py-2.5 pr-3 text-right text-emerald-400">{formatLempiras(d.paidAmount)}</td>
-                      <td className="py-2.5 text-right font-bold text-amber-300">{formatLempiras(d.balanceDue)}</td>
+                      <td className="py-2.5 pr-3 text-right font-bold text-amber-300">{formatLempiras(d.balanceDue)}</td>
+                      <td className="py-2.5 text-right">
+                        <Can permission="finance:record_payment">
+                          <button
+                            type="button"
+                            onClick={() => openQuickPayModal(d)}
+                            className="rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold px-3 py-1.5 text-[11px] inline-flex items-center gap-1 cursor-pointer oneui-press"
+                          >
+                            <Plus className="w-3 h-3" />
+                            Abonar
+                          </button>
+                        </Can>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -350,6 +511,223 @@ export function FinanceView() {
           </>
         )}
       </div>
+
+      {/* Historial de Abonos Recientes en el Período */}
+      <div className="rounded-3xl oneui-glass p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-serif text-lg font-semibold">Historial de Cobros del Período</h2>
+          <span className="text-xs text-[#A69F92] tabular-nums">
+            {paymentsInRange.length} movimiento(s)
+          </span>
+        </div>
+
+        {paymentsInRange.length === 0 ? (
+          <p className="text-xs text-[#A69F92]">No hay abonos registrados en este rango de fechas.</p>
+        ) : (
+          <div className="space-y-2">
+            {[...paymentsInRange]
+              .sort((a, b) => b.paidAt.localeCompare(a.paidAt))
+              .slice(0, 20)
+              .map((p) => {
+                const ord = visibleOrderMap.get(p.orderId);
+                return (
+                  <div
+                    key={p.id}
+                    className="rounded-2xl border border-white/10 bg-[#141311]/70 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-[#D4AF37] tabular-nums">
+                          #{ord?.orderCode ?? '---'}
+                        </span>
+                        <span className="font-semibold text-[#F7F5F0] truncate">
+                          {ord?.customerName ?? 'Cliente'}
+                        </span>
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-[#A69F92]">
+                          {PAYMENT_METHOD_LABELS[p.method]}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#A69F92] truncate">
+                        {p.paidAt.slice(0, 10)}
+                        {p.referenceNumber ? ` · Ref: ${p.referenceNumber}` : ''}
+                        {p.notes ? ` · ${p.notes}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                      <span className="font-extrabold text-emerald-400 tabular-nums text-sm">
+                        +{formatLempiras(p.amount)}
+                      </span>
+                      <Can permission="finance:void_payment">
+                        <button
+                          type="button"
+                          onClick={() => handleVoidFromFinance(p.id, ord?.customerName ?? 'cliente')}
+                          title="Anular cobro"
+                          className="rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-300 px-2.5 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer oneui-press"
+                        >
+                          <Ban className="w-3 h-3" />
+                          Anular
+                        </button>
+                      </Can>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        )}
+      </div>
+
+      {/* Modal Rápido de Abono (Portal sobre document.body) */}
+      {payModalOpen &&
+        selectedOrderForPay &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#161411] border border-[#D4AF37]/45 shadow-2xl overflow-hidden oneui-enter">
+              <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.18em] text-[#D4AF37] font-bold">
+                    Cobro Rápido desde Finanzas
+                  </p>
+                  <h3 className="font-serif text-lg font-semibold">Registrar Abono</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPayModalOpen(false)}
+                  className="p-2 rounded-2xl bg-white/5 hover:bg-white/15 text-[#A69F92] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleQuickPaySubmit} className="p-5 space-y-4">
+                <div>
+                  <label className="block text-[11px] text-[#A69F92] mb-1">
+                    Cliente / Pedido con Saldo Pendiente
+                  </label>
+                  <select
+                    value={selectedOrderForPay.id}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setSelectedOrderId(nextId);
+                      const found = allPendingOrders.find((o) => o.id === nextId);
+                      if (found) setPayAmount(String(found.balanceDue));
+                    }}
+                    className="w-full rounded-2xl bg-[#1E1C19] border border-white/15 px-3 py-2.5 text-xs sm:text-sm focus:border-[#D4AF37] focus:outline-none"
+                  >
+                    {allPendingOrders.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.customerName} (#{o.orderCode}) · Saldo {formatLempiras(o.balanceDue)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Resumen de cuenta del pedido seleccionado */}
+                <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#1E1C19] border border-white/10 p-3 text-xs tabular-nums">
+                  <div>
+                    <span className="block text-[10px] text-[#A69F92]">Total</span>
+                    <span className="font-bold">{formatLempiras(selectedOrderForPay.totalAmount)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-[#A69F92]">Abonado</span>
+                    <span className="font-bold text-emerald-400">
+                      {formatLempiras(selectedOrderForPay.paidAmount)}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="block text-[10px] text-[#A69F92]">Pendiente</span>
+                    <span className="font-extrabold text-amber-300">
+                      {formatLempiras(selectedOrderForPay.balanceDue)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Botones rápidos de monto */}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPayAmount(String(Math.round((selectedOrderForPay.balanceDue / 2) * 100) / 100))
+                    }
+                    className="rounded-xl border border-white/15 bg-white/5 hover:border-[#D4AF37] px-3 py-1.5 text-[11px] font-semibold cursor-pointer oneui-press"
+                  >
+                    50% del saldo ({formatLempiras(selectedOrderForPay.balanceDue / 2)})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPayAmount(String(selectedOrderForPay.balanceDue))}
+                    className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 px-3 py-1.5 text-[11px] font-bold cursor-pointer oneui-press"
+                  >
+                    Liquidar 100% ({formatLempiras(selectedOrderForPay.balanceDue)})
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] text-[#A69F92] mb-1">Monto (L.) *</label>
+                    <input
+                      type="number"
+                      min={1}
+                      step="0.01"
+                      required
+                      value={payAmount}
+                      onChange={(e) => setPayAmount(e.target.value)}
+                      className="w-full rounded-2xl bg-[#1E1C19] border border-white/15 px-3 py-2.5 text-sm font-bold tabular-nums focus:border-[#D4AF37] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#A69F92] mb-1">Método de Pago *</label>
+                    <select
+                      value={payMethod}
+                      onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
+                      className="w-full rounded-2xl bg-[#1E1C19] border border-white/15 px-3 py-2.5 text-xs focus:border-[#D4AF37] focus:outline-none"
+                    >
+                      {Object.entries(PAYMENT_METHOD_LABELS).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    value={payRef}
+                    onChange={(e) => setPayRef(e.target.value)}
+                    placeholder="No. comprobante (opc.)"
+                    className="rounded-2xl bg-[#1E1C19] border border-white/15 px-3 py-2 text-xs focus:border-[#D4AF37] focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={payNotes}
+                    onChange={(e) => setPayNotes(e.target.value)}
+                    placeholder="Concepto o nota (opc.)"
+                    className="rounded-2xl bg-[#1E1C19] border border-white/15 px-3 py-2 text-xs focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex gap-2 justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setPayModalOpen(false)}
+                    className="rounded-2xl border border-white/15 px-4 py-2.5 text-xs font-semibold cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-[#141311] font-extrabold px-5 py-2.5 text-xs sm:text-sm cursor-pointer oneui-press"
+                  >
+                    Guardar Abono
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
