@@ -107,4 +107,42 @@ describe('Motor KDS por Bandejas — La Sopota Eventos', () => {
     expect(polloCards[0].total).toBe(10);
     expect(polloCards[0].unitLabel).toBe('Pollo horneado tradicional (4 a 6 libras)');
   });
+
+  it('unifica "Pollo relleno (4 a 6 lbs)" con "Pollo horneado tradicional relleno (4 a 6 libras)"', () => {
+    const summary = buildKdsTraySummary([
+      {
+        id: 'u1',
+        orderId: 'o1',
+        orderCode: 'LSP-1',
+        customerName: 'Aleida',
+        eventDate: '2026-12-24',
+        eventTime: '17:00',
+        unitKey: 'k1',
+        unitLabel: 'Pollo horneado tradicional relleno (4 a 6 libras)',
+        traySizeLabel: 'Unidad',
+        category: 'ave',
+        trayIndex: 1,
+        trayTotalForItem: 1,
+        isServed: false,
+      },
+      {
+        id: 'u2',
+        orderId: 'o2',
+        orderCode: 'LSP-2',
+        customerName: 'Daniela',
+        eventDate: '2026-12-24',
+        eventTime: '17:00',
+        unitKey: 'k2',
+        unitLabel: 'Pollo relleno (4 a 6 lbs) (+L. 80) (COMBO)',
+        traySizeLabel: 'Unidad',
+        category: 'ave',
+        trayIndex: 1,
+        trayTotalForItem: 1,
+        isServed: false,
+      },
+    ]);
+    expect(summary).toHaveLength(1);
+    expect(summary[0].total).toBe(2);
+    expect(summary[0].unitLabel).toBe('Pollo horneado tradicional relleno (4 a 6 libras)');
+  });
 });
