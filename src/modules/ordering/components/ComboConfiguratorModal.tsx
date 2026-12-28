@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Check, Sparkles, Plus, Minus } from 'lucide-react';
 import { CHRISTMAS_SIDE_OPTIONS, type CatalogProductItem } from '@/data/fullCatalogData';
 import { useDynamicCatalogStore } from '@/lib/dynamicCatalogStore';
@@ -7,6 +8,10 @@ import type { ComboOption } from '@/types/domain';
 
 interface ComboConfiguratorModalProps {
   combo: CatalogProductItem;
+  initialQuantity?: number;
+  initialProteins?: Array<{ key: string; count: number }>;
+  initialSides?: Array<{ optionKey: string }>;
+  confirmLabel?: string;
   onClose: () => void;
   onConfirm: (payload: {
     combo: CatalogProductItem;
@@ -20,6 +25,10 @@ interface ComboConfiguratorModalProps {
 
 export function ComboConfiguratorModal({
   combo,
+  initialQuantity,
+  initialProteins,
+  initialSides,
+  confirmLabel,
   onClose,
   onConfirm,
 }: ComboConfiguratorModalProps) {
@@ -30,10 +39,25 @@ export function ComboConfiguratorModal({
   const sidesMode = navRule?.comboSidesMode ?? 'flexible_total';
   const sidesLimit = navRule?.comboSidesLimit ?? 3;
 
-  const [quantity, setQuantity] = useState(1);
-  const [arroz, setArroz] = useState<ComboOption>(CHRISTMAS_SIDE_OPTIONS.arroz[0]);
-  const [ensalada, setEnsalada] = useState<ComboOption>(CHRISTMAS_SIDE_OPTIONS.ensalada_fresca[0]);
-  const [papaVeg, setPapaVeg] = useState<ComboOption>(CHRISTMAS_SIDE_OPTIONS.papa_vegetal[0]);
+  const [quantity, setQuantity] = useState(Math.max(1, initialQuantity ?? 1));
+  const [arroz, setArroz] = useState<ComboOption>(
+    () =>
+      CHRISTMAS_SIDE_OPTIONS.arroz.find((o) =>
+        initialSides?.some((s) => s.optionKey === o.optionKey),
+      ) ?? CHRISTMAS_SIDE_OPTIONS.arroz[0],
+  );
+  const [ensalada, setEnsalada] = useState<ComboOption>(
+    () =>
+      CHRISTMAS_SIDE_OPTIONS.ensalada_fresca.find((o) =>
+        initialSides?.some((s) => s.optionKey === o.optionKey),
+      ) ?? CHRISTMAS_SIDE_OPTIONS.ensalada_fresca[0],
+  );
+  const [papaVeg, setPapaVeg] = useState<ComboOption>(
+    () =>
+      CHRISTMAS_SIDE_OPTIONS.papa_vegetal.find((o) =>
+        initialSides?.some((s) => s.optionKey === o.optionKey),
+      ) ?? CHRISTMAS_SIDE_OPTIONS.papa_vegetal[0],
+  );
 
   const allSideOptions = useMemo(
     () => [
@@ -46,6 +70,13 @@ export function ComboConfiguratorModal({
 
   // Modo flexible: permite cualquier combinación (ej. 1 Arroz + 1 Puré + 1 Vegetales, o 2 Purés + 1 Vegetal)
   const [sideCounts, setSideCounts] = useState<Record<string, number>>(() => {
+    if (initialSides && initialSides.length > 0) {
+      const init: Record<string, number> = {};
+      for (const s of initialSides) {
+        init[s.optionKey] = (init[s.optionKey] ?? 0) + 1;
+      }
+      return init;
+    }
     const defaults = [
       CHRISTMAS_SIDE_OPTIONS.arroz[0],
       CHRISTMAS_SIDE_OPTIONS.ensalada_fresca[0],
@@ -61,6 +92,13 @@ export function ComboConfiguratorModal({
   // Estado para proteínas elegibles (El Buen Gusto: 1 bandeja; Banquete 15 / Fiesta 20: 2 bandejas mezclables)
   const [proteinCounts, setProteinCounts] = useState<Record<string, number>>(() => {
     if (!combo.proteinConfig) return {};
+    if (initialProteins && initialProteins.length > 0) {
+      const init: Record<string, number> = {};
+      for (const p of initialProteins) {
+        init[p.key] = p.count;
+      }
+      return init;
+    }
     const first = combo.proteinConfig.options[0];
     return { [first.key]: combo.proteinConfig.requiredCount };
   });
@@ -261,8 +299,8 @@ export function ComboConfiguratorModal({
 
   const stepOffset = combo.proteinConfig ? 1 : 0;
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+  const modalNode = (
+    <div className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full sm:max-w-2xl max-h-[92vh] rounded-t-3xl sm:rounded-3xl border border-[#D4AF37]/30 bg-[#1E1C19] flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/10 flex items-start justify-between gap-4 bg-[#141311]/60">
@@ -475,11 +513,13 @@ export function ComboConfiguratorModal({
             className="rounded-xl bg-[#D4AF37] hover:bg-[#E7C967] disabled:opacity-50 text-[#141311] font-bold px-6 py-3.5 text-sm transition cursor-pointer"
           >
             {sidesValid
-              ? 'Agregar Combo al Pedido'
+              ? (confirmLabel ?? 'Agregar Combo al Pedido')
               : `Elige ${sidesLimit - totalFlexibleSides} guarnición(es) más`}
           </button>
         </div>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }

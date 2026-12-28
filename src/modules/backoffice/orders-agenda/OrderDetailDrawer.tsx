@@ -20,10 +20,12 @@ import {
   DollarSign,
   Plus,
   Minus,
+  SlidersHorizontal,
 } from 'lucide-react';
-import { CHRISTMAS_COMBOS } from '@/data/fullCatalogData';
+import { CHRISTMAS_COMBOS, type CatalogProductItem } from '@/data/fullCatalogData';
 import { calculateTorrejasPricing, formatLempiras, roundMoney, TORREJAS_SKU } from '@/lib/pricing';
 import { useDynamicCatalogStore } from '@/lib/dynamicCatalogStore';
+import { ComboConfiguratorModal } from '@/modules/ordering/components/ComboConfiguratorModal';
 import type { CartItem } from '@/modules/ordering/store/cartStore';
 import { buildAdminDecisionWhatsAppMessage, buildWhatsAppUrl } from '@/lib/whatsapp';
 import type { EventType, OrderStatus, PaymentMethod } from '@/types/domain';
@@ -79,6 +81,18 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
   const [customName, setCustomName] = useState('');
   const [customQty, setCustomQty] = useState('1');
   const [customPrice, setCustomPrice] = useState('');
+  const [comboModalState, setComboModalState] = useState<
+    | { mode: 'add'; combo: CatalogProductItem }
+    | {
+        mode: 'edit';
+        itemId: string;
+        combo: CatalogProductItem;
+        initialQuantity: number;
+        initialProteins?: Array<{ key: string; count: number }>;
+        initialSides?: Array<{ optionKey: string }>;
+      }
+    | null
+  >(null);
 
   // Estados de Confirmación para Cancelar o Eliminar
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -220,6 +234,14 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
   const handleAddCatalogItem = () => {
     const prod = catalogProducts.find((p) => p.sku === selectedAddSku);
     if (!prod) return;
+
+    // Si es un Combo Navideño, abrir el mismo configurador visual de los clientes (proteínas + guarniciones)
+    const comboDef = CHRISTMAS_COMBOS.find((c) => c.sku === prod.sku);
+    if (comboDef || prod.groupLabel === 'Combos Navideños') {
+      setComboModalState({ mode: 'add', combo: comboDef ?? prod });
+      return;
+    }
+
     const qty = Math.max(1, parseInt(addCatalogQty, 10) || 1);
 
     const categoryKind: CartItem['categoryKind'] =
@@ -782,6 +804,34 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
                               </select>
                             </div>
                           )}
+
+                          {comboDef && (
+                            <div className="pt-1.5 border-t border-white/5 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const meta = it.meta as
+                                    | {
+                                        selectedProteins?: Array<{ key: string; count: number }>;
+                                        selectedSides?: Array<{ optionKey: string }>;
+                                      }
+                                    | undefined;
+                                  setComboModalState({
+                                    mode: 'edit',
+                                    itemId: it.id,
+                                    combo: comboDef,
+                                    initialQuantity: it.quantity,
+                                    initialProteins: meta?.selectedProteins,
+                                    initialSides: meta?.selectedSides,
+                                  });
+                                }}
+                                className="rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[#D4AF37] font-bold px-3 py-1.5 text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <SlidersHorizontal className="w-3.5 h-3.5" />
+                                Cambiar Guarniciones / Proteína
+                              </button>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -1231,6 +1281,88 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
           </Can>
         </div>
       </div>
+
+      {comboModalState && (
+        <ComboConfiguratorModal
+          combo={comboModalState.combo}
+          initialQuantity={
+            comboModalState.mode === 'edit' ? comboModalState.initialQuantity : 1
+          }
+          initialProteins={
+            comboModalState.mode === 'edit' ? comboModalState.initialProteins : undefined
+          }
+          initialSides={
+            comboModalState.mode === 'edit' ? comboModalState.initialSides : undefined
+          }
+          confirmLabel={
+            comboModalState.mode === 'edit'
+              ? 'Guardar Cambios del Combo'
+              : 'Agregar Combo al Pedido'
+          }
+          onClose={() => setComboModalState(null)}
+          onConfirm={({
+            combo,
+            quantity,
+            selectedProteins,
+            selectedSides,
+            unitSurcharge,
+            unitFinalPrice,
+          }) => {
+            const proteinSummary =
+              selectedProteins.length > 0
+                ? [
+                    `Proteína: ${selectedProteins
+                      .map((p) => (p.count > 1 ? `${p.count}x ${p.name}` : p.name))
+                      .join(' + ')}`,
+                  ]
+                : [];
+            const details = [
+              ...proteinSummary,
+              ...selectedSides.map((s) =>
+                s.isPremium && s.surchargePer5Pax > 0 ? `${s.name} (Premium)` : s.name,
+              ),
+            ];
+            const meta = {
+              selectedProteins,
+              selectedSides,
+              unitSurcharge,
+            };
+
+            if (comboModalState.mode === 'edit') {
+              const next = editItems.map((it) =>
+                it.id === comboModalState.itemId
+                  ? {
+                      ...it,
+                      quantity,
+                      unitPrice: roundMoney(unitFinalPrice),
+                      lineTotal: roundMoney(unitFinalPrice * quantity),
+                      details,
+                      meta,
+                    }
+                  : it,
+              );
+              applyEditedItems(next);
+            } else {
+              const newItem: CartItem = {
+                id: `edit-combo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                sku: combo.sku,
+                menuSlug: 'navidad-2026',
+                eventType: editEventType,
+                categoryKind: 'christmas_combo',
+                name: combo.name,
+                details,
+                quantity,
+                unitPrice: roundMoney(unitFinalPrice),
+                servingsPax: combo.servingsPax,
+                lineTotal: roundMoney(unitFinalPrice * quantity),
+                meta,
+              };
+              applyEditedItems([...editItems, newItem]);
+            }
+            setComboModalState(null);
+          }}
+        />
+      )}
     </div>
   );
 }

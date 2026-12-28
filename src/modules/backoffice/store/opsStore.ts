@@ -365,6 +365,7 @@ interface OpsStoreState {
     locationNotes?: string;
     itemDescription: string;
     totalAmount: number;
+    items?: CartItem[];
     notes?: string;
     isTestOrder: boolean;
     initialStatus?: OrderStatus;
@@ -699,20 +700,23 @@ export const useOpsStore = create<OpsStoreState>((set, get) => ({
       notes: payload.notes,
       isTestOrder: payload.isTestOrder,
       createdAt: new Date().toISOString(),
-      items: [
-        {
-          id: `mi-${Date.now()}`,
-          sku: 'MANUAL-ITEM',
-          menuSlug: payload.eventType,
-          eventType: payload.eventType,
-          categoryKind: payload.eventType === 'corporate' ? 'corporate_package' : 'christmas_alacarte',
-          name: payload.itemDescription,
-          details: payload.notes ? [payload.notes] : ['Pedido registrado manualmente'],
-          quantity: 1,
-          unitPrice: roundMoney(payload.totalAmount),
-          lineTotal: roundMoney(payload.totalAmount),
-        },
-      ],
+      items:
+        payload.items && payload.items.length > 0
+          ? payload.items
+          : [
+              {
+                id: `mi-${Date.now()}`,
+                sku: 'MANUAL-ITEM',
+                menuSlug: payload.eventType,
+                eventType: payload.eventType,
+                categoryKind: payload.eventType === 'corporate' ? 'corporate_package' : 'christmas_alacarte',
+                name: payload.itemDescription,
+                details: payload.notes ? [payload.notes] : ['Pedido registrado manualmente'],
+                quantity: 1,
+                unitPrice: roundMoney(payload.totalAmount),
+                lineTotal: roundMoney(payload.totalAmount),
+              },
+            ],
     };
 
     const updatedOrders = [newOrder, ...state.orders];
