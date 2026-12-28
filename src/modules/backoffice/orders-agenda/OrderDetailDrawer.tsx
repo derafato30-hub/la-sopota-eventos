@@ -237,8 +237,11 @@ export function OrderDetailDrawer({ order, initialEditMode = false, onClose }: O
 
     // Si es un Combo Navideño, abrir el mismo configurador visual de los clientes (proteínas + guarniciones)
     const comboDef = CHRISTMAS_COMBOS.find((c) => c.sku === prod.sku);
-    if (comboDef || prod.groupLabel === 'Combos Navideños') {
-      setComboModalState({ mode: 'add', combo: comboDef ?? prod });
+    if (comboDef) {
+      setComboModalState({
+        mode: 'add',
+        combo: { ...comboDef, price: prod.price },
+      });
       return;
     }
 

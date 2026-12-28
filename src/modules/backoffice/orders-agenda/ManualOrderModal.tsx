@@ -18,7 +18,11 @@ import {
   Sparkles,
   ShoppingBag,
 } from 'lucide-react';
-import { CHRISTMAS_COMBOS, type CatalogProductItem } from '@/data/fullCatalogData';
+import {
+  ARMA_TU_CENA_SIDES,
+  CHRISTMAS_COMBOS,
+  type CatalogProductItem,
+} from '@/data/fullCatalogData';
 import { useDynamicCatalogStore } from '@/lib/dynamicCatalogStore';
 import { calculateTorrejasPricing, formatLempiras, roundMoney, TORREJAS_SKU } from '@/lib/pricing';
 import { ComboConfiguratorModal } from '@/modules/ordering/components/ComboConfiguratorModal';
@@ -67,6 +71,7 @@ export function ManualOrderModal({ isSandboxAccount, onClose }: ManualOrderModal
 
   const [catalogTab, setCatalogTab] = useState<CatalogTab>('combos');
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [sideSize, setSideSize] = useState<5 | 10 | 15>(5);
   const [items, setItems] = useState<CartItem[]>([]);
   const [comboModalState, setComboModalState] = useState<
     | { mode: 'add'; combo: CatalogProductItem }
@@ -81,6 +86,11 @@ export function ManualOrderModal({ isSandboxAccount, onClose }: ManualOrderModal
     | null
   >(null);
 
+  const comboSkuSet = useMemo(
+    () => new Set(CHRISTMAS_COMBOS.map((c) => c.sku)),
+    [],
+  );
+
   const filteredProducts = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
     return catalogProducts.filter((p) => {
@@ -91,15 +101,21 @@ export function ManualOrderModal({ isSandboxAccount, onClose }: ManualOrderModal
         );
       }
       if (catalogTab === 'all') return true;
-      if (catalogTab === 'combos') return p.groupLabel === 'Combos Navideños';
+      if (catalogTab === 'combos') return comboSkuSet.has(p.sku);
       if (catalogTab === 'boquitas') return p.menuSlug === 'boquitas-navidenas';
       if (catalogTab === 'casual') return p.menuSlug === 'eventos-casuales';
-      return (
-        p.menuSlug === 'navidad-2026' &&
-        p.groupLabel !== 'Combos Navideños'
-      );
+      // 'alacarte' (Arma tu Cena): Carnes, Cenas Personales y Extras (las guarniciones se muestran abajo por tamaño)
+      return p.menuSlug === 'navidad-2026' && !comboSkuSet.has(p.sku);
     });
-  }, [catalogProducts, catalogTab, catalogSearch]);
+  }, [catalogProducts, catalogTab, catalogSearch, comboSkuSet]);
+
+  const filteredArmaSides = useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase();
+    if (!q && catalogTab !== 'alacarte' && catalogTab !== 'all') return [];
+    return ARMA_TU_CENA_SIDES.filter(
+      (s) => !q || s.name.toLowerCase().includes(q) || s.group.toLowerCase().includes(q),
+    );
+  }, [catalogTab, catalogSearch]);
 
   const syncItemsAndTotal = (nextItems: CartItem[]) => {
     setItems(nextItems);
@@ -113,8 +129,11 @@ export function ManualOrderModal({ isSandboxAccount, onClose }: ManualOrderModal
 
   const handlePickProduct = (prod: (typeof catalogProducts)[number]) => {
     const comboDef = CHRISTMAS_COMBOS.find((c) => c.sku === prod.sku);
-    if (comboDef || prod.groupLabel === 'Combos Navideños') {
-      setComboModalState({ mode: 'add', combo: comboDef ?? prod });
+    if (comboDef) {
+      setComboModalState({
+        mode: 'add',
+        combo: { ...comboDef, price: prod.price },
+      });
       return;
     }
 
@@ -162,6 +181,30 @@ export function ManualOrderModal({ isSandboxAccount, onClose }: ManualOrderModal
       lineTotal,
     };
 
+    syncItemsAndTotal([...items, newItem]);
+  };
+
+  const handlePickArmaSide = (side: (typeof ARMA_TU_CENA_SIDES)[number]) => {
+    const sku = `NAV-G-${side.key.toUpperCase()}-${sideSize}`;
+    const existing = items.find((it) => it.sku === sku);
+    if (existing) {
+      handleAdjustItemQty(existing.id, 1);
+      return;
+    }
+    const price = side.prices[sideSize];
+    const newItem: CartItem = {
+      id: `man-side-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sku,
+      menuSlug: 'navidad-2026',
+      eventType,
+      categoryKind: 'christmas_alacarte',
+      name: `${side.name} (${sideSize} personas)`,
+      details: [`Bandeja ${sideSize} personas`],
+      quantity: 1,
+      unitPrice: price,
+      servingsPax: sideSize,
+      lineTotal: price,
+    };
     syncItemsAndTotal([...items, newItem]);
   };
 
@@ -220,7 +263,7 @@ export function ManualOrderModal({ isSandboxAccount, onClose }: ManualOrderModal
 
   const modalNode = (
     <div className="fixed inset-0 z-[75] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full sm:max-w-2xl max-h-[92dvh] rounded-t-[2rem] sm:rounded-[2rem] border border-white/15 bg-[#161411]/95 backdrop-blur-2xl overflow-hidden shadow-2xl shadow-black/80 flex flex-col oneui-enter">
+      <div className="w-full sm:max-w-4xl max-h-[94dvh] rounded-t-[2rem] sm:rounded-[2rem] border border-white/15 bg-[#161411]/95 backdrop-blur-2xl overflow-hidden shadow-2xl shadow-black/80 flex flex-col oneui-enter">
         {/* Handle visual móvil estilo Samsung One UI */}
         <div className="sm:hidden flex justify-center pt-2.5 pb-1">
           <span className="w-10 h-1 rounded-full bg-white/20" />
@@ -363,24 +406,47 @@ export function ManualOrderModal({ isSandboxAccount, onClose }: ManualOrderModal
                 </div>
               )}
 
-              {/* Tarjetas táctiles de productos */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+              {/* Selector de tamaño para Guarniciones de Arma tu Cena */}
+              {(catalogTab === 'alacarte' || filteredArmaSides.length > 0) && (
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#141311]/70 border border-white/10 px-3 py-2">
+                  <span className="text-[11px] font-semibold text-[#A69F92]">
+                    Tamaño de guarnición (Arma tu Cena):
+                  </span>
+                  <div className="inline-flex rounded-xl border border-white/10 bg-[#1E1C19] p-0.5">
+                    {([5, 10, 15] as const).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setSideSize(sz)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                          sideSize === sz
+                            ? 'bg-[#D4AF37] text-[#141311]'
+                            : 'text-[#A69F92] hover:text-white'
+                        }`}
+                      >
+                        {sz} pax
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Tarjetas táctiles de productos con más espacio */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-72 overflow-y-auto pr-1">
                 {filteredProducts.map((prod) => {
-                  const isCombo =
-                    prod.groupLabel === 'Combos Navideños' ||
-                    CHRISTMAS_COMBOS.some((c) => c.sku === prod.sku);
+                  const isCombo = comboSkuSet.has(prod.sku);
                   return (
                     <button
                       key={prod.sku}
                       type="button"
                       onClick={() => handlePickProduct(prod)}
-                      className="oneui-press text-left rounded-2xl border border-white/10 bg-[#141311]/80 hover:border-[#D4AF37]/60 px-3 py-2.5 flex items-center justify-between gap-2 transition cursor-pointer"
+                      className="oneui-press text-left rounded-2xl border border-white/10 bg-[#141311]/85 hover:border-[#D4AF37]/60 px-3.5 py-3 flex items-center justify-between gap-2.5 transition cursor-pointer"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#F7F5F0] truncate">
+                        <p className="text-xs font-semibold text-[#F7F5F0] leading-snug line-clamp-2">
                           {prod.name}
                         </p>
-                        <p className="text-[11px] font-bold text-[#D4AF37] tabular-nums">
+                        <p className="text-[11px] font-bold text-[#D4AF37] tabular-nums mt-1">
                           {formatLempiras(prod.price)}
                           {isCombo && (
                             <span className="text-[10px] font-normal text-[#A69F92] ml-1.5">
@@ -389,8 +455,35 @@ export function ManualOrderModal({ isSandboxAccount, onClose }: ManualOrderModal
                           )}
                         </p>
                       </div>
-                      <span className="shrink-0 w-7 h-7 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] flex items-center justify-center">
-                        <Plus className="w-3.5 h-3.5" />
+                      <span className="shrink-0 w-8 h-8 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] flex items-center justify-center">
+                        <Plus className="w-4 h-4" />
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {filteredArmaSides.map((side) => {
+                  const price = side.prices[sideSize];
+                  return (
+                    <button
+                      key={`${side.key}-${sideSize}`}
+                      type="button"
+                      onClick={() => handlePickArmaSide(side)}
+                      className="oneui-press text-left rounded-2xl border border-emerald-500/20 bg-[#141311]/85 hover:border-emerald-400/60 px-3.5 py-3 flex items-center justify-between gap-2.5 transition cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#F7F5F0] leading-snug line-clamp-2">
+                          {side.name}
+                        </p>
+                        <p className="text-[11px] font-bold text-emerald-400 tabular-nums mt-1">
+                          {formatLempiras(price)}{' '}
+                          <span className="text-[10px] font-normal text-[#A69F92]">
+                            · Bandeja {sideSize} pax
+                          </span>
+                        </p>
+                      </div>
+                      <span className="shrink-0 w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 flex items-center justify-center">
+                        <Plus className="w-4 h-4" />
                       </span>
                     </button>
                   );
