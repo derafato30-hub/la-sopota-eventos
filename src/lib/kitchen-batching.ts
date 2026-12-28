@@ -145,10 +145,14 @@ export function canonicalizeKdsUnitLabel(label: string): string {
     .replace(/\s{2,}/g, ' ')
     .trim();
 
-  if (/^Pollo\s+relleno\s*\(4\s*a\s*6\s*libras\)$/i.test(clean)) {
+  if (/^Pollo\s+horneado(?:\s+tradicional)?(?:\s*\(4\s*a\s*6\s*libras\))?$/i.test(clean)) {
+    clean = 'Pollo horneado tradicional (4 a 6 libras)';
+  } else if (/^Pollo\s+(?:horneado\s+(?:tradicional\s+)?)?relleno(?:\s*\(4\s*a\s*6\s*libras\))?$/i.test(clean)) {
     clean = 'Pollo horneado tradicional relleno (4 a 6 libras)';
-  } else if (/^Pollo\s+horneado\s+Grande\s*\(6\s*a\s*8\s*libras\)$/i.test(clean)) {
+  } else if (/^Pollo\s+horneado(?:\s+tradicional)?\s+Grande(?:\s*\(6\s*a\s*8\s*libras\))?$/i.test(clean)) {
     clean = 'Pollo horneado tradicional Grande (6 a 8 libras)';
+  } else if (/^Pollo\s+(?:horneado\s+(?:tradicional\s+)?)?relleno\s+Grande(?:\s*\(6\s*a\s*8\s*libras\))?$/i.test(clean)) {
+    clean = 'Pollo horneado tradicional relleno Grande (6 a 8 libras)';
   }
 
   return clean;
