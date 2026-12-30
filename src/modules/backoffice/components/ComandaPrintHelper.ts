@@ -43,17 +43,84 @@ function openPrintWindow(html: string, title: string, format: PrintFormat) {
 }
 
 export function printOrderComanda(order: OpsOrder, format: PrintFormat) {
+  if (format === 'letter_a4') {
+    const totalItemsQty = order.items.reduce((s, it) => s + it.quantity, 0);
+    const rowsHtml = order.items
+      .map(
+        (it) => `
+        <tr>
+          <td class="col-check"><span class="checkbox"></span></td>
+          <td class="col-product">
+            <div>${escapeHtml(canonicalizeKdsUnitLabel(it.name))}</div>
+            ${
+              it.details.length > 0
+                ? `<div class="col-clients" style="margin-top:2px;">${it.details.map(escapeHtml).join(' · ')}</div>`
+                : ''
+            }
+          </td>
+          <td class="col-qty">${it.quantity}</td>
+        </tr>`,
+      )
+      .join('');
+
+    const html = `
+      ${PRODUCTION_SHARED_CSS}
+      <div class="prod-header">
+        <div>
+          <h1 class="prod-title">Comanda de Pedido #${escapeHtml(order.orderCode)}</h1>
+          <p class="prod-sub">
+            <strong>${escapeHtml(order.customerName)}</strong> · Tel/WA: ${escapeHtml(order.customerPhone || 'N/A')} · ${escapeHtml(order.eventDate)} ${escapeHtml(order.eventTime)}
+          </p>
+        </div>
+        <div class="total-box">
+          <div class="total-box-label">TOTAL ÍTEMS</div>
+          <div class="total-box-num">${totalItemsQty}</div>
+        </div>
+      </div>
+
+      <section class="cat-section">
+        <div class="cat-header" style="background:#FAF5E6;border-left:5px solid #B5841F;">
+          <span class="cat-title" style="color:#8A6212;">
+            ${order.hasCateringMobilization ? 'CON MOVILIZACIÓN / CATERING' : 'RECOGER EN LOCAL'}
+            ${order.locationNotes ? ` · ${escapeHtml(order.locationNotes)}` : ''}
+          </span>
+          <span class="cat-count" style="color:#8A6212;">
+            SALDO: ${escapeHtml(formatLempiras(order.balanceDue))}
+          </span>
+        </div>
+        ${order.notes ? `<div class="order-note"><strong>Notas:</strong> ${escapeHtml(order.notes)}</div>` : ''}
+        <table class="prod-table">
+          <thead>
+            <tr>
+              <th class="col-check">LISTO</th>
+              <th>PRODUCTO / DESCRIPCIÓN</th>
+              <th class="col-qty">CANT.</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </section>
+
+      <div class="prod-footer">
+        <span>Total: <strong>${escapeHtml(formatLempiras(order.totalAmount))}</strong> · Abonado: <strong>${escapeHtml(formatLempiras(order.paidAmount))}</strong> · Saldo: <strong>${escapeHtml(formatLempiras(order.balanceDue))}</strong></span>
+        <span>La Sopota Eventos</span>
+      </div>
+    `;
+    openPrintWindow(html, `Comanda #${order.orderCode}`, format);
+    return;
+  }
+
   const itemsHtml = order.items
     .map(
       (it) => `
       <div style="margin-bottom: 8px;">
         <div class="row bold">
-          <span>${it.quantity}x ${it.name}</span>
+          <span>${it.quantity}x ${escapeHtml(it.name)}</span>
           <span>${formatLempiras(it.lineTotal)}</span>
         </div>
         ${
           it.details.length > 0
-            ? `<ul>${it.details.map((d) => `<li>${d}</li>`).join('')}</ul>`
+            ? `<ul>${it.details.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}</ul>`
             : ''
         }
       </div>`,
@@ -64,22 +131,22 @@ export function printOrderComanda(order: OpsOrder, format: PrintFormat) {
     <div style="text-align:center;">
       <h2>LA SOPOTA EVENTOS</h2>
       <div class="badge">COMANDA DE COCINA</div>
-      <div class="bold" style="margin-top:4px;font-size:14px;">#${order.orderCode}</div>
+      <div class="bold" style="margin-top:4px;font-size:14px;">#${escapeHtml(order.orderCode)}</div>
     </div>
     <div class="divider"></div>
-    <div><strong>Cliente:</strong> ${order.customerName}</div>
-    <div><strong>Tel/WA:</strong> ${order.customerPhone}</div>
-    <div><strong>Fecha/Hora:</strong> ${order.eventDate} · ${order.eventTime}</div>
+    <div><strong>Cliente:</strong> ${escapeHtml(order.customerName)}</div>
+    <div><strong>Tel/WA:</strong> ${escapeHtml(order.customerPhone)}</div>
+    <div><strong>Fecha/Hora:</strong> ${escapeHtml(order.eventDate)} · ${escapeHtml(order.eventTime)}</div>
     ${
       order.hasCateringMobilization
         ? `<div><strong>Modalidad:</strong> CON MOVILIZACIÓN / CATERING</div>`
         : `<div><strong>Modalidad:</strong> Recoger en local</div>`
     }
-    ${order.locationNotes ? `<div><strong>Lugar:</strong> ${order.locationNotes}</div>` : ''}
+    ${order.locationNotes ? `<div><strong>Lugar:</strong> ${escapeHtml(order.locationNotes)}</div>` : ''}
     <div class="divider"></div>
     <h3>Detalle a Preparar</h3>
     ${itemsHtml}
-    ${order.notes ? `<div class="divider"></div><div><strong>Notas:</strong> ${order.notes}</div>` : ''}
+    ${order.notes ? `<div class="divider"></div><div><strong>Notas:</strong> ${escapeHtml(order.notes)}</div>` : ''}
     <div class="divider"></div>
     <div class="row"><span>Total Pedido:</span><span class="bold">${formatLempiras(order.totalAmount)}</span></div>
     <div class="row"><span>Abonado:</span><span>${formatLempiras(order.paidAmount)}</span></div>
@@ -165,6 +232,205 @@ function escapeHtml(str: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+const PRODUCTION_SHARED_CSS = `
+  <style>
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { font-family: 'Segoe UI', Arial, Helvetica, sans-serif; color: #1A1A1A; margin: 0 auto; }
+    .prod-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 2px solid #1A1A1A; padding-bottom: 12px; margin-bottom: 16px; }
+    .prod-title { font-size: 24px; font-weight: 800; margin: 0; letter-spacing: -0.02em; color: #111; }
+    .prod-sub { font-size: 11px; color: #666; margin: 4px 0 0 0; }
+    .total-box { border: 1.5px solid #222; padding: 6px 14px; text-align: right; min-width: 125px; }
+    .total-box-label { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: #444; text-transform: uppercase; }
+    .total-box-num { font-size: 22px; font-weight: 800; color: #111; line-height: 1.15; }
+    .cat-section { margin-bottom: 18px; page-break-inside: avoid; }
+    .cat-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 12px; margin-bottom: 2px; }
+    .cat-title { font-size: 12px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; }
+    .cat-sub { font-size: 10px; font-weight: 600; color: #555; margin-top: 1px; }
+    .cat-count { font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+    .order-note { font-size: 10px; color: #444; background: #FFFDF5; border-left: 3px solid #D4AF37; padding: 5px 10px; margin: 3px 0; }
+    .prod-table { width: 100%; border-collapse: collapse; margin-top: 0; }
+    .prod-table th { font-size: 9.5px; font-weight: 700; color: #444; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1.5px solid #222; padding: 6px 6px; text-align: left; }
+    .prod-table td { font-size: 10.5px; padding: 7px 6px; border-bottom: 1px solid #E2E2E2; vertical-align: middle; }
+    .prod-table tbody tr:nth-child(even) { background: #FAFAFA; }
+    .col-check { width: 46px; text-align: center !important; white-space: nowrap; }
+    .checkbox { display: inline-block; width: 12px; height: 12px; border: 1.4px solid #666; border-radius: 2px; vertical-align: middle; }
+    .checkbox-done { background: #16796F; border-color: #16796F; color: #FFF; font-size: 9px; line-height: 11px; text-align: center; font-weight: 800; }
+    .col-product { font-weight: 500; color: #111; }
+    .col-clients { font-size: 10px; color: #555; line-height: 1.35; }
+    .col-client-special { font-size: 10px; font-weight: 700; color: #222; }
+    .col-station { width: 145px; font-size: 9.5px; color: #666; text-transform: uppercase; letter-spacing: 0.03em; }
+    .col-qty { width: 48px; text-align: right !important; font-weight: 800; font-size: 12px; color: #111; white-space: nowrap; }
+    .prod-footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #CCC; display: flex; justify-content: space-between; font-size: 9.5px; color: #666; }
+  </style>
+`;
+
+const STATION_LABEL_BY_CAT: Record<KdsUnitCategory, string> = {
+  carne: 'Carnes y Aves',
+  ave: 'Carnes y Aves',
+  arroz: 'Arroces',
+  papa_vegetal: 'Papas y Vegetales',
+  ensalada: 'Ensaladas',
+  extra: 'Panecillos / Extras',
+  personal: 'Personal',
+  especial: 'Especial',
+  boquita: 'Boquitas / Torrejas',
+  taqueada: 'Taqueada',
+  pupusas: 'Pupusas',
+  corporativo: 'Corporativo',
+  logistica: 'Logística',
+};
+
+function buildByOrderListHtml(params: {
+  dateLabel: string;
+  units: KdsProductionUnit[];
+  orders?: OpsOrder[];
+}): string {
+  const orderMap = new Map((params.orders ?? []).map((o) => [o.id, o]));
+  const byOrder = new Map<
+    string,
+    {
+      orderId: string;
+      orderCode: string;
+      customerName: string;
+      eventDate: string;
+      eventTime: string;
+      units: KdsProductionUnit[];
+    }
+  >();
+
+  for (const u of params.units) {
+    let grp = byOrder.get(u.orderId);
+    if (!grp) {
+      grp = {
+        orderId: u.orderId,
+        orderCode: u.orderCode,
+        customerName: u.customerName,
+        eventDate: u.eventDate,
+        eventTime: u.eventTime,
+        units: [],
+      };
+      byOrder.set(u.orderId, grp);
+    }
+    grp.units.push(u);
+  }
+
+  const sortedOrders = Array.from(byOrder.values()).sort((a, b) =>
+    `${a.eventDate} ${a.eventTime} ${a.customerName}`.localeCompare(
+      `${b.eventDate} ${b.eventTime} ${b.customerName}`,
+      'es',
+    ),
+  );
+
+  const totalPending = params.units.filter((u) => !u.isServed).length;
+
+  const sectionsHtml = sortedOrders
+    .map((grp) => {
+      const ord = orderMap.get(grp.orderId);
+      const pendingCount = grp.units.filter((u) => !u.isServed).length;
+      const isDone = pendingCount === 0;
+      const accentColor = isDone ? '#16796F' : '#B5841F';
+      const bgTint = isDone ? '#EEF9F7' : '#FAF5E6';
+      const textColor = isDone ? '#115E56' : '#8A6212';
+
+      // Agrupar platos repetidos dentro del mismo pedido del cliente
+      const dishGroups = new Map<
+        string,
+        {
+          label: string;
+          station: string;
+          total: number;
+          served: number;
+        }
+      >();
+      for (const u of grp.units) {
+        const gKey = getCanonicalDishGroupKey(u);
+        const cleanLabel = canonicalizeKdsUnitLabel(u.unitLabel);
+        let d = dishGroups.get(gKey);
+        if (!d) {
+          d = {
+            label: cleanLabel,
+            station: STATION_LABEL_BY_CAT[u.category] ?? 'Cocina',
+            total: 0,
+            served: 0,
+          };
+          dishGroups.set(gKey, d);
+        }
+        d.total += 1;
+        if (u.isServed) d.served += 1;
+      }
+
+      const rowsHtml = Array.from(dishGroups.values())
+        .sort((a, b) => a.label.localeCompare(b.label, 'es'))
+        .map((d) => {
+          const allItemDone = d.served === d.total;
+          return `
+          <tr>
+            <td class="col-check">
+              <span class="checkbox ${allItemDone ? 'checkbox-done' : ''}">${allItemDone ? '✓' : ''}</span>
+            </td>
+            <td class="col-product">${escapeHtml(d.label)}</td>
+            <td class="col-station">${escapeHtml(d.station)}</td>
+            <td class="col-qty">${d.total}</td>
+          </tr>`;
+        })
+        .join('');
+
+      const modality = ord?.hasCateringMobilization
+        ? `Catering${ord.locationNotes ? ` (${ord.locationNotes})` : ''}`
+        : 'Recoger en local';
+
+      return `
+        <section class="cat-section">
+          <div class="cat-header" style="background:${bgTint};border-left:5px solid ${accentColor};">
+            <div>
+              <div class="cat-title" style="color:${textColor};">
+                ${escapeHtml(grp.customerName)} · #${escapeHtml(grp.orderCode)}
+              </div>
+              <div class="cat-sub">
+                ${escapeHtml(grp.eventDate)} · ${escapeHtml(grp.eventTime)} · ${escapeHtml(modality)}
+              </div>
+            </div>
+            <span class="cat-count" style="color:${textColor};">
+              ${isDone ? `LISTO (${grp.units.length})` : `${pendingCount} PENDIENTES`}
+            </span>
+          </div>
+          ${ord?.notes ? `<div class="order-note"><strong>Nota cocina:</strong> ${escapeHtml(ord.notes)}</div>` : ''}
+          <table class="prod-table">
+            <thead>
+              <tr>
+                <th class="col-check">LISTO</th>
+                <th>PRODUCTO / DESCRIPCIÓN</th>
+                <th class="col-station">ESTACIÓN</th>
+                <th class="col-qty">CANT.</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </section>
+      `;
+    })
+    .join('');
+
+  return `
+    ${PRODUCTION_SHARED_CSS}
+    <div class="prod-header">
+      <div>
+        <h1 class="prod-title">Comandas por Pedido</h1>
+        <p class="prod-sub">Control de armado y entrega por cliente · ${escapeHtml(params.dateLabel)} · ${sortedOrders.length} pedido(s)</p>
+      </div>
+      <div class="total-box">
+        <div class="total-box-label">${totalPending > 0 ? 'TOTAL PENDIENTES' : 'TOTAL BANDEJAS'}</div>
+        <div class="total-box-num">${totalPending > 0 ? totalPending : params.units.length}</div>
+      </div>
+    </div>
+    ${sectionsHtml || '<p style="color:#666;">No hay pedidos con este filtro.</p>'}
+    <div class="prod-footer">
+      <span>Comandas por Pedido — Control de Armado (La Sopota Eventos)</span>
+      <span>${escapeHtml(params.dateLabel)}</span>
+    </div>
+  `;
 }
 
 function buildProductionListHtml(params: {
@@ -273,31 +539,7 @@ function buildProductionListHtml(params: {
     .join('');
 
   return `
-    <style>
-      * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-      body { font-family: 'Segoe UI', Arial, Helvetica, sans-serif; color: #1A1A1A; margin: 0 auto; }
-      .prod-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 2px solid #1A1A1A; padding-bottom: 12px; margin-bottom: 16px; }
-      .prod-title { font-size: 24px; font-weight: 800; margin: 0; letter-spacing: -0.02em; color: #111; }
-      .prod-sub { font-size: 11px; color: #666; margin: 4px 0 0 0; }
-      .total-box { border: 1.5px solid #222; padding: 6px 14px; text-align: right; min-width: 125px; }
-      .total-box-label { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: #444; text-transform: uppercase; }
-      .total-box-num { font-size: 22px; font-weight: 800; color: #111; line-height: 1.15; }
-      .cat-section { margin-bottom: 18px; page-break-inside: avoid; }
-      .cat-header { display: flex; justify-content: space-between; align-items: center; padding: 7px 12px; margin-bottom: 2px; }
-      .cat-title { font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
-      .cat-count { font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
-      .prod-table { width: 100%; border-collapse: collapse; margin-top: 0; }
-      .prod-table th { font-size: 9.5px; font-weight: 700; color: #444; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1.5px solid #222; padding: 6px 6px; text-align: left; }
-      .prod-table td { font-size: 10.5px; padding: 7px 6px; border-bottom: 1px solid #E2E2E2; vertical-align: middle; }
-      .prod-table tbody tr:nth-child(even) { background: #FAFAFA; }
-      .col-check { width: 46px; text-align: center !important; white-space: nowrap; }
-      .checkbox { display: inline-block; width: 12px; height: 12px; border: 1.4px solid #666; border-radius: 2px; vertical-align: middle; }
-      .col-product { font-weight: 500; color: #111; }
-      .col-clients { font-size: 10px; color: #555; line-height: 1.35; }
-      .col-client-special { font-size: 10px; font-weight: 700; color: #222; }
-      .col-qty { width: 48px; text-align: right !important; font-weight: 800; font-size: 12px; color: #111; white-space: nowrap; }
-      .prod-footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #CCC; display: flex; justify-content: space-between; font-size: 9.5px; color: #666; }
-    </style>
+    ${PRODUCTION_SHARED_CSS}
     <div class="prod-header">
       <div>
         <h1 class="prod-title">Lista de Producción</h1>
@@ -321,11 +563,18 @@ export function printKdsFilteredSheet(params: {
   filterLabel: string;
   units: KdsProductionUnit[];
   format: PrintFormat;
-  mode?: 'production_list' | 'filtered_sheet';
+  mode?: 'production_list' | 'by_order_list' | 'filtered_sheet';
+  orders?: OpsOrder[];
 }) {
   if (params.mode === 'production_list' && params.format === 'letter_a4') {
     const html = buildProductionListHtml(params);
     openPrintWindow(html, `Lista de Producción ${params.dateLabel}`, params.format);
+    return;
+  }
+
+  if (params.mode === 'by_order_list' && params.format === 'letter_a4') {
+    const html = buildByOrderListHtml(params);
+    openPrintWindow(html, `Comandas por Pedido ${params.dateLabel}`, params.format);
     return;
   }
 

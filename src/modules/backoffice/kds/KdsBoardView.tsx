@@ -468,7 +468,13 @@ export function KdsBoardView() {
                         (viewMode === 'by_order' ? 'Hoja de Armado por Pedido' : 'Producción Total'),
                       units: selectedDishKey ? selectedDishUnits : searchedUnits,
                       format: printFormat,
-                      mode: viewMode === 'by_dish' && !selectedDishKey ? 'production_list' : 'filtered_sheet',
+                      mode:
+                        viewMode === 'by_dish' && !selectedDishKey
+                          ? 'production_list'
+                          : viewMode === 'by_order' && !selectedDishKey
+                            ? 'by_order_list'
+                            : 'filtered_sheet',
+                      orders,
                     })
                   }
                   className="rounded-xl border border-white/15 bg-[#141311] hover:border-[#D4AF37] px-3 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
